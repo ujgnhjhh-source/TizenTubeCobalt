@@ -809,3 +809,28 @@
 - `AudioOutputManager.java` يملك AudioManager ويفحص أجهزة الخرج، ويعرف بالفعل `TYPE_HDMI_ARC` و`TYPE_HDMI`، مع TODO سابق عن `TYPE_HDMI_EARC`. هذا يتيح تقييد workaround على MediaTek + وجود HDMI sink + non-tunnel float بدل خفض عمق الصوت لكل الأجهزة.
 - القرار المبدئي: إضافة compatibility path محدود: إبقاء واجهة Starboard/C++ على float كما هي، إنشاء underlying AudioTrack بصيغة PCM16 فقط على MediaTek مع HDMI output وnon-tunnel، تحويل العينات إلى short في buffer معاد الاستخدام، وضبط حجم buffer بحسب encoding الفعلي. لا نمس passthrough أو tunnel mode أو أجهزة غير MediaTek.
 - هذا التغيير لا يثبت أنه مطلوب على TCL الخاص بالمستخدم؛ نوع المعالج غير معروف، وسيظل اختبار الجهاز مطلوبًا. لم تُجر تغييرات صوتية بعد في هذه النقطة.
+
+
+## مقارنة مرجعية مع Flow وMeeTube — 2026-12-16
+
+### Flow (Flow-Tube/Flow)
+- المستودع: https://github.com/Flow-Tube/Flow
+- README يذكر Android 8+، وExoPlayer/Media3، وتبديل الدقة، وSponsorBlock، والترجمة، وتشغيل الخلفية.
+- سجل الإصدارات يعرض إصلاحات تفضيل الجودة ومشاكل المشغل، وتحسين تحميل Shorts ومعالجة أخطاء التشغيل.
+- اختلاف جوهري: Flow تطبيق Android أصلي مبني على Media3، وليس Cobalt/Starboard؛ لذلك لا يمكن نقل إعدادات ExoPlayer أو LoadControl مباشرة إلى MediaCodecVideoDecoder في هذا المشروع.
+- الترخيص المعلن GPL-3.0؛ لا ننسخ كودًا منه إلى fork الحالي دون مراجعة أثر الترخيص وموافقة المستخدم على أي تغيير ترخيص مطلوب.
+
+### MeeTube TV (yashoncode/meetube-tv) وMeeTube
+- TV repo: https://github.com/yashoncode/meetube-tv
+- الهاتف repo: https://github.com/yashoncode/meetube
+- MeeTube TV يذكر أنه مبني على SmartTube، ومصمم لأجهزة Android/Google TV منخفضة الذاكرة (حتى 1 GB بحسب README)، مع تجهيز الفيديو عند الوقوف على البطاقة لتقليل زمن بدء التشغيل، ودعم AV1 فقط على الأجهزة التي تدعمه.
+- إصدار MeeTube TV الظاهر في صفحة المشروع وقت المراجعة هو 1.1.5؛ سجل MeeTube للهاتف يذكر إعداد Force quality لتثبيت الجودة المختارة أو أعلى جودة متاحة تحتها، وخيار Preferred codec (Auto/AV1/VP9/H.264)، وإصلاحات لمشاكل تبديل الجودة وقفز الصورة/التقطيع.
+- توجد أفكار قابلة للدراسة في Cobalt: الفصل بين جودة المعاينة وجودة التشغيل، عدم فرض AV1 على الأجهزة غير الداعمة، الاحتفاظ باختيار الجودة مع fallback منطقي عند عدم توافرها، وقياس زمن بدء التشغيل ونتائج buffer/decoder بدل تعديل queue عشوائيًا.
+- لا ننقل واجهة MeeTube الزجاجية أو أي إعادة تصميم؛ المطلوب المحافظة على تصميم TizenTube Cobalt الأصلي.
+- ترخيص MeeTube TV المعلن MIT مع الاحتفاظ بإشعارات SmartTube الأصلية؛ تطبيق MeeTube للهاتف معلن GPL-3.0. يجب مراجعة كل ملف/اعتماد ومصدره قبل أي اقتباس حرفي للكود.
+
+### قرار هذه الجولة
+- هذه مقارنة README وسجلات إصدارات ومعلومات الترخيص، وليست مراجعة سطرية لكود Flow أو MeeTube TV.
+- لم يُنسخ أي كود ولم يتغير كود التشغيل.
+- لم يتم build أو اختبار على TCL.
+- الخطوة التالية: فحص مصدر MeeTube TV الأقرب معماريًا لأنه fork لـSmartTube، واستخراج أي إصلاحات عامة يمكن تكييفها مع Cobalt دون تغيير التصميم أو إدخال اعتماد GPL غير مقبول؛ ثم الرجوع إلى تتبع decoder capabilities والجودة في Cobalt.
