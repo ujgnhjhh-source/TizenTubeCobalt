@@ -636,3 +636,13 @@
 - لم يتغير أي ملف تشغيل في هذه الجولة حتى الآن.
 - لم يتم تشغيل GN، أو compile، أو unit/browser tests، أو APK، أو اختبار على تلفزيون TCL.
 - الخطوة التالية: فحص مسار اختيار codec ودعم VP9/AV1 والقدرات الفعلية/الدقة، وربط كل بلاغ upstream بالمسار البرمجي الصحيح قبل اقتراح تعديل.
+
+
+### تصحيح مسار التدقيق: Cobalt يستخدم Starboard MediaCodec — 2026-12-16
+- أثناء تتبع مسار التشغيل الفعلي، تبيّن أن ملفات Chromium العامة تحت `media/gpu/android` ليست وحدها مسار الإصلاح المناسب لهذا التطبيق؛ التنفيذ النشط لتشغيل Cobalt على Android موجود في `starboard/android/shared/`، ويجب أن تكون التعديلات على هذا المسار وطبقة Java التابعة له.
+- الملفات الأساسية التي تم التحقق من وجودها: `starboard/android/shared/media_codec_video_decoder.cc`, `media_codec_video_decoder_helpers.cc`, `media_codec_decoder.cc`, `media_codec_bridge.cc`, `audio_track_bridge.cc`, واختبارات الفيديو المقابلة.
+- مسار اللون الفعلي: `MediaCodecVideoDecoder::WriteInputBuffersInternal` يمرر `SbMediaColorMetadata` إلى `MediaCodecDecoder::CreateForVideo`، ثم `MediaCodecBridge::CreateVideoMediaCodec` يبني Java `ColorInfo`، وأخيرًا `dev.cobalt.media.MediaCodecBridge.createVideoMediaCodecBridge` يقرر ما يضعه في `MediaFormat`.
+- نتيجة مرتبطة ببلاغ upstream #402 (VP9 SDR 4K red tint): Java يطبق `KEY_COLOR_STANDARD/TRANSFER/RANGE` فقط داخل شرط `colorInfo != null && isHdrCapableVideoDecoder(...)`. هذا يخلط بين تمرير ألوان SDR وبين دعم decoder لـHDR، وبالتالي قد يُسقط color metadata الصحيحة من SDR على decoder لا يعلن HDR capability.
+- كذلك، مسار C++ لا يرسل `ColorInfo` عندما تكون metadata هي الهوية الافتراضية BT.709/BT.709/BT.709/Limited؛ وبلاغ #402 وثّق workaround ناجحًا على جهاز آخر بإضافة BT.709 + SDR fallback لVP9 عالي الدقة عندما لا توجد metadata صريحة.
+- هذه ملاحظة root-cause مرشحة قوية، وليست إصلاحًا بعد. قبل التعديل، يجب إبقاء HDR static metadata مشروطة بقدرة HDR، وتمرير color standard/transfer/range المستلمة حتى عندما يكون decoder SDR-only، وإضافة fallback ضيق لـVP9 SDR عالي الدقة ذي metadata الافتراضية فقط. لا نغيّر اختيار codec أو نفرض decoder جديدًا.
+- لم يتم تعديل ملفات التشغيل في هذا التصحيح، ولم يتم build أو اختبار على TCL.
