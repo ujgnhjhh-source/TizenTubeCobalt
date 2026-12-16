@@ -675,3 +675,13 @@
 - تدقيق اختيار decoder/VP9/AV1 والقدرات والدقة القصوى في Starboard، دون فرض codec أو Software Decoder على المستخدم.
 - تدقيق freeze/drop-frame/الصوت المستمر أثناء تجمد الصورة، وربطه بحالة decoder/Surface/queue قبل تعديلها.
 - لا ننتقل إلى مرحلة الصوت/HDR الشاملة قبل توثيق نتيجة هذه البنود، لكن أي finding أو تعديل جديد سيُحفظ في commit مستقل.
+
+
+### تقوية إصلاح VP9 SDR باختبارات وحدات — 2026-12-16
+- نُقل قرار fallback إلى helper قابل للاختبار: `starboard/android/shared/media_codec_video_decoder_helpers.{h,cc}` باسم `GetColorMetadataForMediaCodec()`.
+- أصبحت القاعدة محددة وقابلة للاختبار: الاحتفاظ بأي metadata صريحة كما هي؛ إنشاء BT.709/SDR/Limited فقط عند غياب metadata مع VP9 ودقة لا تقل عن 1920x1080؛ لا fallback لـAV1 أو الدقات الأقل.
+- أضيفت ثلاثة اختبارات إلى `media_codec_video_decoder_helpers_test.cc`: fallback لـVP9 عالي الدقة، عدم تطبيقه على AV1/720p، والحفاظ على metadata صريحة بما فيها BT.2020/PQ/full-range.
+- رُبط helper بمسار `MediaCodecBridge::CreateVideoMediaCodec` بدل منطق inline.
+- Commits: `6e48e163ee3e317134d1542db019e464bd0c700c` (declaration)، `f495a2c6fb4edcf9b4befe949d2393ee32549188` (implementation)، `f6a961175ea9bc18f57d80aaf682090e19639c50` (unit tests)، `3f33c76d85515d2bf13ed50b33df81254847ef60` (bridge integration).
+- أُعيد جلب الملفات الخمسة من GitHub بعد التعديلات. فحص نصي لطول الأسطر الجديدة لا يظهر أسطرًا زائدة في helper/header/test؛ لا يغني ذلك عن clang-format أو build.
+- ما زال تشغيل target `//starboard/android/shared:starboard_platform_tests` مطلوبًا، ولم يتم تشغيله في هذه الجلسة لعدم وجود بيئة build محلية متصلة بهذا المستودع.
