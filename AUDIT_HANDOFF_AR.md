@@ -1167,3 +1167,15 @@
 - لم يتم تشغيل GN/Ninja أو unit tests أو APK build؛ GitHub commit statuses لا تحتوي على checks لهذا الالتزام.
 - يلزم اختبار مصنع MediaCodec بمُحاكي/Mock MediaCapabilitiesCache يغطي: HDR + فشل hardware lookup، HDR + software-required fallback، وSDR + metadata غير افتراضية؛ للتأكد أن HDR لا يتحول إلى SDR وأن SDR لا يُمنع بلا داع.
 - لا نعتبر هذا اختبار جهاز. يبقى اختبار TCL Android 12 مطلوبًا.
+
+
+### متابعة تحقق اختبارات MediaCodec HDR — 2026-12-16
+- أعدت قراءة ملفات الفرع مباشرة قبل الاستكمال، وتأكدت أن `starboard/android/shared/media_codec.cc` يحتوي بالفعل على:
+  - تصنيف HDR اعتمادًا على `IsHdrTransfer(color_metadata->transfer)` فقط.
+  - الحفاظ على `must_support_hdr` عند fallback من software decoder إلى hardware decoder.
+  - عدم إعادة المحاولة باستخدام decoder لا يدعم HDR بعد فشل البحث الأصلي.
+- أعدت فحص `starboard/android/shared/media_codec_video_decoder_helpers_test.cc`: توجد اختبارات `IsHdrTransfer` لتغطية BT.709 وSMPTE170M وGamma22 كـSDR، وST2084 وHLG كـHDR، واختبارات metadata fallback الخاصة بـVP9.
+- الفجوة التي ما زالت قائمة: هذه الاختبارات تغطي helper functions، لكنها لا تختبر سلوك `DefaultMediaCodecFactory::CreateVideoMediaCodec` عند فشل decoder lookup أو fallback من software إلى hardware. لذلك لا تثبت وحدها أن شرط HDR محفوظ عبر استدعاءات `MediaCapabilitiesCache::FindVideoDecoder`.
+- أعدت قراءة `starboard/android/shared/BUILD.gn` وتأكدت أن ملف helpers test ضمن مصدر الاختبارات؛ لكن هذا لا يعني أن الاختبار بُني أو شُغّل.
+- لم أنفذ أي تعديل كود في هذه الجولة، ولم أشغّل GN/Ninja أو unit tests أو APK build، ولم أختبر على TCL. لا توجد نتيجة نجاح build/device جديدة.
+- الخطوة التالية الآمنة: إضافة اختبار على مستوى factory باستخدام mock/fake لـ`MediaCapabilitiesCache` أو استخراج قرار اختيار decoder إلى helper قابل للاختبار، مع تغطية HDR + فشل hardware lookup، وHDR + software-required fallback، وSDR metadata غير افتراضية. لا نغيّر سلوك decoder قبل أن تكون هذه التغطية قابلة للبناء والتشغيل.
