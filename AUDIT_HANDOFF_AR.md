@@ -782,3 +782,22 @@
 - #422: تأكيد على Android TV / FALCON / الإصدار 2.0.3، مع انعكاس حالة زري Speed وSuper Thanks.
 - #430 و#396 لا توجد تعليقات إضافية في الصفحة التي تمت مراجعتها.
 - هذه التعليقات تدعم أن بعض البلاغات ليست حالة فردية، لكنها لا تثبت السبب البرمجي ولا تبرر patch تخميني.
+
+
+## نقطة حفظ متابعة — 2026-12-16 18:34 (+03:00)
+
+### استكمال فحص توافق decoder / VP9 على TCL
+- أُعيد فتح هذا الملف من الفرع `fix/bug-audit-baseline` قبل متابعة العمل؛ لم نبدأ من الصفر.
+- أُعيد جلب:
+  - `cobalt/android/apk/app/src/main/java/dev/cobalt/media/MediaCodecUtil.java`
+  - `starboard/android/shared/media_codec.cc`
+  - `starboard/android/shared/media_codec_video_decoder.cc`
+- في `MediaCodecUtil.java` توجد VP9 allowlist تعتمد على تطابق `Build.BRAND` و`Build.MODEL` معًا؛ وجود العلامة TCL وحده لا يكفي.
+- الموديل الوحيد المدرج حاليًا تحت العلامة `TCL` في القائمة التي تمت مراجعتها هو `Percee TV`. لا يوجد دليل من هذه الملفات أن كل أجهزة TCL أو كل Android 12 مسموح لها تلقائيًا بـVP9.
+- موديل تلفزيون المستخدم الدقيق غير متوفر في سياق العمل الحالي؛ لذلك لا نضيف موديلًا إلى allowlist ولا نفرض VP9/AV1 ولا نغيّر اختيار decoder اعتمادًا على العلامة أو إصدار Android فقط.
+- لا يوجد تعديل على كود التطبيق في هذه الخطوة، ولا build أو اختبار جهاز. هذه نتيجة تدقيق موثقة وليست إصلاحًا.
+- الملفات التي جرى فحصها وأرقام SHA للـblobs:
+  - `MediaCodecUtil.java`: `eb7e232766371c059ebd8d5d1eb0604fec6909e8`
+  - `media_codec.cc`: `b1c43ac89af186df5a3d34ad2c6b4c4a327f25c0`
+  - `media_codec_video_decoder.cc`: `99b78a715850829037642c764d8b7ae9e3df42e2`
+- الخطوة التالية الآمنة: إكمال تتبع كيفية تطبيق allowlist على قائمة decoder الفعلية وقدرات resolution/profile، ثم مقارنة ذلك بمعلومات الموديل الفعلية قبل أي تعديل.
