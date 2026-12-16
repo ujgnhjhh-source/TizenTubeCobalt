@@ -191,6 +191,13 @@ public class AudioOutputManager {
   }
 
   private static boolean isMediaTekDevice() {
+    if (Build.VERSION.SDK_INT >= 31) {
+      String socManufacturer = Build.SOC_MANUFACTURER;
+      if (socManufacturer != null
+          && socManufacturer.toLowerCase(Locale.US).contains("mediatek")) {
+        return true;
+      }
+    }
     return startsWithMediaTek(Build.HARDWARE)
         || startsWithMediaTek(Build.BOARD)
         || (Build.MANUFACTURER != null
