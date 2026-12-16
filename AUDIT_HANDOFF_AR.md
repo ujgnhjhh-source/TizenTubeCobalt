@@ -1011,3 +1011,43 @@
 - لا نفعّل experiment افتراضيًا ولا نغير polling intervals أو cached-frame limits عشوائيًا؛ هذه التغييرات تؤثر على التزامن والـA/V sync وقد تزيد التقطيع إن لم تُقَس.
 - التغيير الآمن المنفذ في هذه المرحلة هو اختيار decoder يعلن دعم `frame_size_hint + fps`، مع اختبار يثبت اختيار 4K60-capable decoder بدل decoder محدود بـ1080p30. Commits موثقة أعلاه.
 - المتبقي: قياس decoder input/output/rendered timestamps وdropped frames على Android 12، والتحقق من Surface release/recreate وذاكرة output buffers. لا يوجد بعد root cause مؤكد لتجمّد الصورة أو black screen.
+
+
+## استكمال فحص Flow وMeeTube وجودة الفيديو — 2026-12-16 18:45 (+03:00)
+
+### فحص حالة الفرع قبل المتابعة
+- تم التأكد أن فرع العمل `fix/bug-audit-baseline` موجود، وكذلك `main`.
+- أعيد فتح هذا الملف من فرع العمل، ثم جلبت ملفات الكود الفعلية منه؛ لم يتم بدء المشروع من جديد.
+- لا يوجد build أو اختبار على تلفزيون TCL موثق حتى هذه النقطة.
+
+### مانع الإعلانات / تحميل TizenTube userscript
+- فُحص `third_party/blink/renderer/core/dom/document.cc` من فرع العمل الحالي.
+- الحماية موجودة بالفعل: الحقن محصور في HTML للصفحة الرئيسية فقط، وعلى HTTPS، وعلى `youtube.com` أو `www.youtube.com`.
+- تحميل السكربت مثبت على إصدار npm غير متغير: `@foxreis/tizentube@1.15.2`، مع Subresource Integrity SHA-256 و`crossorigin=anonymous`.
+- قيمة SRI الموجودة في الكود: `sha256-egkjUeDjSFB++cl9qIM9X2cX3mKFF/UpkFOzwgc/HWk=`.
+- هذا يعالج جزءًا مهمًا من بلاغ #374 الخاص بتحميل JavaScript بعيد قابل للتبديل؛ لا نكرر هذا الإصلاح ولا نستبدله بتحميل عشوائي.
+- ما زال يلزم اختبار فعلي على الجهاز: هل CDN متاح؟ هل SRI ينجح؟ هل يعمل userscript بعد cold start وإعادة فتح التطبيق؟ وهل يظهر alert فقط عند فشل حقيقي؟ لا نعتبر مانع الإعلانات مضمونًا قبل هذا الاختبار.
+- تمت مراجعة issue #374 في upstream، الذي يوصي بتثبيت إصدار immutable والتحقق من SHA-256 قبل التنفيذ.
+
+### فحص Flow وMeeTube TV كمراجع هندسية
+- Flow: `https://github.com/Flow-Tube/Flow`، ترخيص GPL-3.0. README يذكر ExoPlayer/Media3 مع اختيار الدقة (1080p/720p/480p/360p)، وتحكم subtitles وresume وSponsorBlock.
+- MeeTube TV: `https://github.com/yashoncode/meetube-tv`، ترخيص GPL-3.0. README يذكر تشغيلًا يبدأ بسرعة بعد OK، تهيئة الفيديو مسبقًا، تصميمًا للريموت، دعم AV1 للأجهزة المتوافقة، وواجهة بحث/صفوف مناسبة للتلفاز.
+- لا يتم نسخ كود GPL-3.0 إلى Cobalt أو إعادة توزيعه دون قرار ترخيص واعٍ؛ نستخدم الملاحظات المعمارية العامة فقط وننفذ حلولًا مستقلة متوافقة مع ترخيص Cobalt.
+- أفكار تستحق التحقق داخل Cobalt: جودة يختارها المستخدم بلغة مألوفة، عدم القفز لجودة أقل من المختارة دون موافقته إذا كان المصدر قادرًا عليها، preload لا يستهلك RAM زائدًا، وتسريع بدء التشغيل من دون تغيير الواجهة الأصلية.
+
+### جودة الفيديو — توجيه التنفيذ
+- قائمة الجودة المطلوبة للمستخدم تظل مألوفة: Auto، 144p، 240p، 360p، 480p، 720p، 1080p، وإظهار الخيارات المتاحة فعلًا للمقطع فقط.
+- لا نعرض أسماء AV1/VP9/VP8 في قائمة الجودة العادية. اختيار codec يظل تلقائيًا أو خيارًا متقدمًا منفصلًا فقط إذا ثبتت فائدته.
+- يجب التحقق من أن الاختيار يطبق على stream الفعلي، لا أن القائمة تغيّر النص فقط؛ مع فحص السلوك عند ضعف الشبكة وإعادة التشغيل والفيديوهات التي لا توفر كل الدقات.
+- لم يتم تعديل أي كود جودة في هذه الجولة؛ الخطوة التالية هي تحديد موضع إعداد preferredVideoQuality في userscript ومصدر قائمة صيغ الفيديو، ثم تتبع تطبيق الاختيار قبل أي patch.
+
+### الملفات التي أعيد فحصها من فرع المستخدم
+- `third_party/blink/renderer/core/dom/document.cc`
+- `third_party/blink/renderer/core/frame/csp/content_security_policy.cc`
+- `starboard/android/shared/media_codec.cc`
+- `cobalt/android/apk/app/src/main/java/dev/cobalt/coat/BaseStarboardBridge.java`
+
+### الحالة
+- حفظ هذه النتائج في handoff قبل التوقف.
+- لا توجد تغييرات كود جديدة أو build في هذه الجولة.
+- لا يُدّعى أن الإعلانات أو الجودة أو التقطيع تم إصلاحها على تلفزيون TCL.
