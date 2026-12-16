@@ -1084,3 +1084,11 @@
 - هذا قد يستبعد decoders SDR-only عند تشغيل SDR ببيانات ألوان غير افتراضية (مثل BT.2020 SDR أو BT.601)، مع أن Java bridge نفسه يميّز HDR فقط عندما يكون transfer PQ/ST2084 أو HLG.
 - التحويل الحالي في `SbMediaTransferIdToColorTransfer()` يعرّف HDR transfers صراحةً: `kSbMediaTransferIdSmpteSt2084` و`kSbMediaTransferIdAribStdB67`. سنجعل `must_support_hdr` يعتمد على هذين transfer IDs فقط، مع اختبار للوضع SDR وPQ وHLG، بدل الاعتماد على وجود pointer.
 - لم يتم التعديل في هذه النقطة بعد.
+
+
+### تنفيذ تصنيف HDR حسب transfer function — 2026-12-16
+- أضيف `IsHdrTransfer()` في `media_codec_video_decoder_helpers.{h,cc}` ويعيد true فقط لـPQ/ST 2084 وHLG/ARIB B67.
+- تم تعديل `DefaultMediaCodecFactory` ليحسب `must_support_hdr` من transfer function بدل مجرد وجود color metadata pointer. بالتالي BT.709 وBT.601/Gamma22 وBT.2020 SDR metadata لا تفرض HDR decoder، بينما PQ وHLG يظلان يتطلبان HDR-capable decoder.
+- أضيف اختبار وحدات يغطي BT.709 وSMPTE170M وGamma22 كـSDR، وST2084 وHLG كـHDR.
+- Commits: `0077511e6eef6d7ae873179f5c95fbc6411f41f3` (declaration)، `488a934469f30bd086d58967d4c1dd1cc765af75` (implementation)، `d84ca29c112c806bb8d90f9d1b1be15fff574736` (tests)، `b7442e914b3d871cc15dc3500eb506f3eecd7383` (factory use).
+- لم يتم تشغيل tests أو compile بعد.
