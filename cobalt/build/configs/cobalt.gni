@@ -18,6 +18,12 @@ declare_args() {
   is_cobalt = false
 
   cobalt_is_release_build = false
+
+  # Release APKs must use a private signing key supplied outside the repository.
+  # Keep these empty by default so a release build fails closed until configured.
+  cobalt_release_keystore_path = ""
+  cobalt_release_keystore_name = ""
+  cobalt_release_keystore_password = ""
 }
 
 declare_args() {
