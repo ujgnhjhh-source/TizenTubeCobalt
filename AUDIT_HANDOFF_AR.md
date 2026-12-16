@@ -921,3 +921,27 @@
 - لا build ولا اختبار على جهاز TCL.
 - هذه نقطة تدقيق محفوظة وليست إصلاحًا منفذًا.
 - الخطوة التالية: مراجعة Java MediaCodecBridgeBuilder/MediaCodecBridge لإنشاء codec ورسائل configure/start، ثم تحديد أفضل موضع لإضافة telemetry تشخيصية غير مؤثرة قبل التفكير في fallback.
+
+
+## المرحلة الثانية — إصلاح PCM_FLOAT على MediaTek + HDMI ARC/eARC — 2026-12-16
+
+### التغيير المنفذ
+- `AudioOutputManager.java` يتحقق الآن من أن المسار هو PCM_FLOAT non-tunnel، وأن الجهاز MediaTek (من `Build.SOC_MANUFACTURER` على API 31+ مع fallback إلى `Build.HARDWARE/BOARD`) وأن هناك HDMI/ARC/eARC sink متصل. يستثني WebAudio وtunnel mode وpassthrough.
+- تم تضمين `AudioDeviceInfo.TYPE_HDMI_EARC` في الكشف، مع guard API 31؛ التوثيق الرسمي يذكر أن الثابت أضيف في API 31، لذلك يعمل الكشف على Android 12 target عند وجود eARC. (مرجع Android API: `AudioDeviceInfo.TYPE_HDMI_EARC`).
+- `AudioTrackBridge.java` يحتفظ بنوع Starboard الأصلي PCM_FLOAT وfloat[] كما هو، لكنه ينشئ AudioTrack الفعلي بصيغة PCM_16BIT للحالة المحددة فقط، ويحوّل العينات إلى short[] معاد الاستخدام دون تخصيص buffer جديد لكل write.
+- buffer size يُحسب من preferredBytes/2 ويُرفع إلى ثلاثة أضعاف minimum PCM16 عند توفره، ثم يُحاذى إلى حجم frame الفعلي. حساب buffer بعد إنشاء AudioTrack يعتمد على encoding الفعلي.
+- إذا فشل إنشاء AudioTrack بصيغة PCM16، يعيد المحاولة بصيغة PCM_FLOAT الأصلية حتى لا يتحول workaround إلى سبب لتعطّل الصوت.
+- لا تغيير على tunnel mode أو AC3/EAC3 passthrough أو الأجهزة غير MediaTek أو WebAudio.
+
+### Commits محفوظة
+- `f6d7c9d07966c36837e0d69cc58634f9d53d6f6d` — PCM16 backing/conversion مع إبقاء Starboard float interface.
+- `065a7babe84265c2551b6836d13b5db0031b99ff` — حصر fallback على MediaTek + HDMI output.
+- `64e7cd32e07cb1d3d5e18320ccc96a3326d3097d` — fallback إلى PCM_FLOAT إذا فشل PCM16.
+- `3b1694766cb796ac6a4f96790aa8907a799b67ab` — كشف eARC من API 31.
+- `247d7f75ffdf4644a3a1e7a996044efa8ede44d9` — استخدام SOC_MANUFACTURER للتعرف على MediaTek.
+- `5ece2761b0d94459fe7dccc81a4e1c0c088335c8` — استثناء WebAudio.
+
+### حدود التحقق
+- تم فحص issue #427: البلاغ يذكر Xiaomi TV MediaTek + Android 14/API34 + eARC وPCM_FLOAT، ويذكر نجاح PCM16 مع 0 underruns و0 retrograde timestamp corrections على جهاز المبلّغ. هذا ليس اختبارًا على TCL أو Android 12.
+- أُعيد جلب الملفات المعدلة من GitHub بعد commits؛ لم يتم compile أو Java tests أو تشغيل على TCL، لذلك لا نقول إن crackling انتهى على جهاز المستخدم.
+- يلزم اختبار لاحق مع HDMI eARC متصل، ومقارنة logcat: AudioTrack encoding، underrun count، timestamp corrections، والتأكد من عدم تدهور الصوت على المسارات الأخرى.
