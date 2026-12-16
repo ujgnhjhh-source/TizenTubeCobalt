@@ -801,3 +801,11 @@
   - `media_codec.cc`: `b1c43ac89af186df5a3d34ad2c6b4c4a327f25c0`
   - `media_codec_video_decoder.cc`: `99b78a715850829037642c764d8b7ae9e3df42e2`
 - الخطوة التالية الآمنة: إكمال تتبع كيفية تطبيق allowlist على قائمة decoder الفعلية وقدرات resolution/profile، ثم مقارنة ذلك بمعلومات الموديل الفعلية قبل أي تعديل.
+
+
+## بدء المرحلة الثانية — صوت MediaTek / HDMI ARC-eARC — 2026-12-16
+- تمت مراجعة upstream issue #427: crackling/popping على Xiaomi TV بمعالج MediaTek + HDMI eARC + Android 14 عند تشغيل PCM_FLOAT non-tunnel. البلاغ يذكر أن PCM_16BIT على AudioTrack يزيل المشكلة على الجهاز نفسه، مع تحويل float إلى int16 وإعادة استخدام short buffer.
+- المصدر الفعلي في fork: `starboard/android/shared/audio_track_bridge.cc` يرسل PCM float إلى Java عبر `AudioTrackBridge.write(float[])`; و`cobalt/android/apk/app/src/main/java/dev/cobalt/media/AudioTrackBridge.java` ينشئ AudioTrack بنفس sampleType ويكتب float مباشرة. إذًا البلاغ يطابق مسارنا البرمجي.
+- `AudioOutputManager.java` يملك AudioManager ويفحص أجهزة الخرج، ويعرف بالفعل `TYPE_HDMI_ARC` و`TYPE_HDMI`، مع TODO سابق عن `TYPE_HDMI_EARC`. هذا يتيح تقييد workaround على MediaTek + وجود HDMI sink + non-tunnel float بدل خفض عمق الصوت لكل الأجهزة.
+- القرار المبدئي: إضافة compatibility path محدود: إبقاء واجهة Starboard/C++ على float كما هي، إنشاء underlying AudioTrack بصيغة PCM16 فقط على MediaTek مع HDMI output وnon-tunnel، تحويل العينات إلى short في buffer معاد الاستخدام، وضبط حجم buffer بحسب encoding الفعلي. لا نمس passthrough أو tunnel mode أو أجهزة غير MediaTek.
+- هذا التغيير لا يثبت أنه مطلوب على TCL الخاص بالمستخدم؛ نوع المعالج غير معروف، وسيظل اختبار الجهاز مطلوبًا. لم تُجر تغييرات صوتية بعد في هذه النقطة.
