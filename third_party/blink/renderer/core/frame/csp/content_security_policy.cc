@@ -920,8 +920,12 @@ bool ContentSecurityPolicy::AllowFromSource(
       request_host == "tizentube.app";
   const bool is_tizentube_script_host = request_host == "cdn.jsdelivr.net";
   const bool is_dearrow_image_host = request_host == "dearrow-thumb.ajay.app";
+  // These hosts are required only over their normal HTTPS endpoints. Do not
+  // let a matching hostname bypass CSP for HTTP or non-standard ports.
+  const bool is_tizentube_https_request =
+      url.ProtocolIs("https") && (!url.HasPort() || url.Port() == 443);
 
-  if (is_youtube_origin &&
+  if (is_youtube_origin && is_tizentube_https_request &&
       ((type == CSPDirectiveName::ConnectSrc && is_tizentube_connect_host) ||
        (type == CSPDirectiveName::ScriptSrcElem && is_tizentube_script_host) ||
        (type == CSPDirectiveName::ImgSrc && is_dearrow_image_host))) {
