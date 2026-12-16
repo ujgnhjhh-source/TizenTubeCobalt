@@ -1,0 +1,82 @@
+# تدقيق مسار العرض والإطارات — TizenTube Cobalt
+
+التاريخ: 2026-12-16
+المستودع: https://github.com/ujgnhjhh-source/TizenTubeCobalt
+الفرع: fix/bug-audit-baseline
+مرتبط بالتقرير: DECODER_AUDIT_NOTES_AR.md
+
+## الملفات التي تمت مراجعتها
+
+- `media/renderers/video_renderer_impl.cc`
+- `media/gpu/android/media_codec_video_decoder.cc`
+- `media/gpu/android/android_video_surface_chooser.cc`
+- `media/base/video_frame.cc`
+- `media/renderers/paint_canvas_video_renderer.cc`
+- `media/base/video_frame_pool.cc`
+
+## نتائج مؤكدة من الكود
+
+### 1. لدينا أصلًا عدادات dropped/decoded frames
+
+في `VideoRendererImpl::UpdateStats_Locked()`:
+- يسجل `stats_.video_frames_dropped` عبر TRACE event باسم `VideoFramesDropped`.
+- يرسل `PipelineStatistics` إلى العميل.
+- يصفر عدادات decoded/dropped بعد إرسال التحديث.
+- يرسل متوسط مدة الإطار واستهلاك ذاكرة الفيديو.
+
+وفي `OnFrameDropped()` يتم إعلام `VideoRendererAlgorithm` بأن آخر إطار تم إسقاطه.
+
+**النتيجة:** لا ينبغي إضافة عداد ثانٍ مكرر أو اختراع نظام FPS جديد قبل معرفة كيف يعرض التطبيق أصلًا `PipelineStatistics`. القياسات الأساسية موجودة في طبقة renderer.
+
+### 2. يوجد فصل فعلي بين فك الترميز والعرض
+
+- `MediaCodecVideoDecoder::PumpCodec()` يكرر `QueueInput()` و`DequeueOutput()` ما دام هناك عمل.
+- `VideoRendererImpl::Render()` يختار الإطار الذي سيُعرض وفق مواعيد العرض وخوارزمية الطابور.
+- لذلك قد يحدث التقطيع بعد نجاح decoder، مثل تأخر وصول الإطار أو إسقاطه في renderer أو مشكلة في سطح العرض.
+
+**النتيجة:** قياس decoder وحده لن يحدد كل أسباب التقطيع. يجب مقارنة decoded frames وdropped frames وbuffering ووقت العرض.
+
+### 3. اختيار Surface وOverlay له حالات انتقال حساسة
+
+في `OnSurfaceChosen()`:
+- اختيار Overlay ينشئ `CodecSurfaceBundle`.
+- عدم اختيار Overlay يستخدم `texture_owner_bundle_`.
+- أثناء التهيئة يبدأ إنشاء codec بعد اختيار السطح.
+
+في `OnSurfaceDestroyed()` و`TransitionToTargetSurface()`:
+- قد يتحول decoder إلى surface بديل.
+- إذا فشل `SetSurface()` يدخل decoder حالة خطأ.
+- عند secure codec وفقدان السطح قد يُحرر codec وينتظر سطحًا آمنًا.
+
+**النتيجة:** تبديل السطح احتمال يستحق الاختبار عند ظهور شاشة سوداء/وميض/توقف بعد الانتقال أو تغيير وضع العرض. لا يوجد دليل من قراءة الكود وحدها أنه سبب المشكلة على TCL.
+
+### 4. توجد بالفعل إشارات تشخيصية
+
+- TRACE لأحداث تهيئة renderer وعرض الإطار.
+- TRACE لعمليات MediaCodec وتدميره واختيار السطح.
+- MediaLog يسجل اسم codec وهل هو software، ومعلومات buffering وبعض حالات الفشل.
+
+**النتيجة:** الخطوة الأذكى ليست إضافة logging عشوائي، بل تتبع مسار هذه الإشارات إلى واجهة/سجل يمكن جمعه من نسخة التطبيق.
+
+### 5. ملف AndroidVideoSurfaceChooser الفعلي
+
+الملف `android_video_surface_chooser.cc` الذي فُحص يحتوي فقط على تعريفات constructor/destructor لحالة chooser؛ منطق الاختيار الفعلي موزع في ملفات أخرى، لذلك لا يصح إجراء تعديل فيه اعتمادًا على اسمه فقط.
+
+## قرارات التنفيذ
+
+- لم يتم تعديل ملفات C++ أو Java.
+- لم يتم تغيير أولوية codecs أو إجبار Overlay/Texture.
+- لم يتم تغيير HDR أو color space.
+- لم يتم تشغيل build أو اختبارات.
+- لا ندعي أن التقطيع تم إصلاحه.
+
+## الاستنتاج الحالي
+
+لدينا بالفعل إحصاءات dropped frames وdecoded frames وbuffering وTRACE في المحرك. الفجوة التي يجب تحديدها الآن هي: هل هذه الإحصاءات متاحة في التطبيق للمستخدم أو سجل التشخيص؟ إذا لم تكن متاحة، فالأولوية بناء شاشة/سجل تشخيصي خفيف يربطها بالمقطع والدقة والـcodec والسطح المستخدم، بدل تغيير decoder blind.
+
+## الخطوة التالية
+
+1. تتبع مستهلك `PipelineStatistics` وموضع عرضها/تسجيلها في التطبيق.
+2. تتبع `MediaLog` وواجهة chrome://media-internals أو أي بديل مدمج في نسخة Cobalt لمعرفة ما يمكن جمعه على TCL.
+3. فحص دورة حياة player عند تبديل الفيديو والصفحات المصغرة/المعاينة، وتحديد هل تنشأ أكثر من جلسة decoder أو تتكرر تهيئة MediaCodec بلا حاجة.
+4. بعد تحديد الفجوة، إضافة instrumentation صغير قابل للتعطيل، ثم build واختبار لاحقًا وفق خطة المستخدم.
