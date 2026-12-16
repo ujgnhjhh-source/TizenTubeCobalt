@@ -954,3 +954,36 @@
 - #428: بلاغ black screen/واجهة تقفز على Yugos AM8 Pro Android 8K AOSP box، دون logs أو معلومات Surface/codec أو خطوات إعادة إنتاج ثابتة. هذا مختلف عن TCL Android 12 المستهدف.
 - فُحص `VideoSurfaceHolder`/ `video_window.cc` وcallbacks تدمير/تغيير Surface، وطبقة `VideoSurfaceTextureBridge`; لا يوجد حتى الآن root cause مثبت يبرر تغيير دورة حياة Surface.
 - القرار: يبقى HDR backlight وblack screen مفتوحين لحين الحصول على reproduction/logcat. لا نضع toggle UI أو bypass HDR غير موصول؛ وأي toggle حقيقي يحتاج فلترة HDR capabilities قبل اختيار YouTube stream، لا مجرد تغيير MediaFormat إلى SDR.
+
+
+## تدقيق Java MediaCodecBridgeBuilder / configure / start ومتطلبات قائمة الجودة — 2026-12-16
+
+### نتيجة فحص إنشاء وتشغيل Java MediaCodec
+- تم العثور على الملفات الفعلية:
+  - `media/base/android/java/src/org/chromium/media/MediaCodecBridgeBuilder.java`
+  - `media/base/android/java/src/org/chromium/media/MediaCodecBridge.java`
+  - `media/base/android/java/src/org/chromium/media/MediaFormatBuilder.java`
+- `MediaCodecBridgeBuilder.createVideoDecoder()` يستقبل MIME واسم decoder والعرض والارتفاع وprofile، ثم يسجل حاليًا MIME واسم decoder وblock-model عند الإنشاء.
+- إذا فشل الإنشاء أو configure/start، يعيد null. سجل الفشل العام في builder يذكر MIME وcodecType، لكنه لا يضيف صراحةً اسم decoder والعرض والارتفاع وprofile إلى رسالة الفشل.
+- `MediaCodecBridge` يحتفظ باسم codec الفعلي في `mMediaCodecName` عبر `MediaCodec.getName()`.
+- `configureVideo()` يستدعي `MediaCodec.configure()` ثم يقرأ input format. عند الاستثناءات، يسجل رسائل عامة مثل Cannot configure the video codec مع exception، ولا يرفق في الرسالة نفسها اسم codec أو MIME أو أبعاد الفيديو.
+- `start()` يستدعي `MediaCodec.start()` ويلتقط CodecException وIllegalStateException وIllegalArgumentException، ويسجل exception، لكن رسالة الفشل لا تتضمن اسم codec.
+- توجد سجلات أخرى مفيدة لعمليات release، كما أن بعض أخطاء CodecException في مسارات أخرى تسجل diagnosticInfo؛ لكن مسار configure/start محل الفحص لا يسجل diagnosticInfo صراحةً.
+- النتيجة: توجد سجلات استثناءات بالفعل، لذلك لا يصح القول إن الفشل صامت. الفجوة المحددة هي صعوبة ربط رسالة configure/start باسم decoder وبصيغة الفيديو التي سببت الفشل، خصوصًا عند تعدد محاولات التشغيل.
+- أفضل نقطة telemetry مرشحة هي `MediaCodecBridgeBuilder.createVideoDecoder()` لأنها تملك MIME وdecoderName وwidth وheight وprofile قبل إنشاء الجسر، مع تمرير سياق محدود إلى bridge أو إضافة رسائل فشل في builder. لا نضيفها قبل التأكد من أسلوب logging المعتمد في المشروع وعدم تسريب بيانات DRM أو معلومات حساسة.
+- لا توجد حتى الآن أدلة على أن نقص هذه التفاصيل هو سبب مشكلة الأداء؛ هذه تحسين قابلية تشخيص فقط، وليس إصلاح تشغيل.
+
+### متطلب واجهة الجودة الذي طلبه المستخدم
+- يريد المستخدم قائمة جودة مألوفة مثل YouTube، لا أسماء codecs أو مصطلحات تقنية.
+- المطلوب عند تصميم/تدقيق واجهة الجودة: خيارات واضحة بحسب ما هو متاح فعليًا للمقطع، مثل Auto و144p و240p و360p و480p و720p و1080p، وإظهار الدقات الأعلى فقط عندما يوفرها المصدر.
+- عند توفر FPS مختلف لنفس الدقة، يمكن إظهارها بصياغة مفهومة مثل 1080p و1080p60 بدل إظهار أسماء VP9/AV1/VP8 للمستخدم.
+- اختيار Auto يترك قرار codec والتوافق للأجهزة والتطبيق. لا نفرض VP9 أو AV1 ولا نعرض أسماء الترميز في واجهة المستخدم العادية.
+- يجب تتبع جميع نقاط عرض/اختيار الجودة داخل المشروع قبل تعديلها، والتأكد من أن الاختيار يطبق على المشغل نفسه ويظل متسقًا في كل الشاشات/أماكن التشغيل، لا مجرد تغيير نص القائمة.
+- لا نثبت مسبقًا أن كل درجات الدقة ستكون موجودة لكل فيديو؛ القائمة يجب أن تعكس صيغ الفيديو التي يقدمها المصدر فعلًا وقدرات الجهاز.
+- الحفاظ على تصميم التطبيق الحالي؛ التغيير المطلوب سلوكي/تجربة اختيار الجودة فقط، دون إعادة تصميم الواجهة.
+
+### حالة هذه الجولة
+- تم التحقق من handoff السابق على الفرع `fix/bug-audit-baseline` قبل الفحص.
+- تم فحص Builder وBridge وFormatBuilder. لم يتم تعديل ملفات التشغيل، ولم يتم build أو اختبار على تلفزيون TCL.
+- الخطوة التالية: تتبع مصدر قائمة الجودة/streams في واجهة التطبيق، ومعرفة كيف تُحوّل خيارات الدقة إلى اختيار stream فعلي، ثم ربط ذلك بقيود قدرات الجهاز. بالتوازي، يمكن إعداد telemetry محدودة في Java بعد مراجعة أسلوب logging.
+- لا نبدأ تعديل القائمة أو decoder fallback قبل اكتمال تتبع مصدر الجودة ونقاط تطبيق الاختيار.
