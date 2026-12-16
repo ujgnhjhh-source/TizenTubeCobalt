@@ -58,11 +58,15 @@
             android:icon="@mipmap/ic_app"
             android:banner="@drawable/app_banner"
             android:zygotePreloadName="org.chromium.content_public.app.ZygotePreload"
-            {# Always enable debuggable=true for development. This manifest is only used for the development shell (CoAT) and does not affect the production Kimono app. #}
+            {% if cobalt_is_release_build == "true" %}
+            android:debuggable="false"
+            {% else %}
             android:debuggable="true"
+            {% endif %}
             android:label="{% block application_label %}TizenTube{% endblock %}">
-        {# Always enable profileable for development. This manifest is only used for the development shell (CoAT) and does not affect the production Kimono app. #}
+        {% if cobalt_is_release_build != "true" %}
         <profileable android:shell="true" android:enabled="true" />
+        {% endif %}
         {% block main_activity %}
         <activity android:name="dev.cobalt.app.MainActivity"
                   android:launchMode="singleTask"
