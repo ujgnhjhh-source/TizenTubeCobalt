@@ -26,6 +26,17 @@
 
 namespace starboard {
 
+std::string FindVideoDecoderWithFallback(
+    bool require_software_codec,
+    bool must_support_hdr,
+    const VideoDecoderLookup& lookup) {
+  std::string decoder_name = lookup(require_software_codec, must_support_hdr);
+  if (decoder_name.empty() && require_software_codec) {
+    decoder_name = lookup(/*require_software_codec=*/false, must_support_hdr);
+  }
+  return decoder_name;
+}
+
 bool IsSoftwareDecoderRequired(const ExperimentalFeatures& features,
                                const std::string& max_video_capabilities) {
   if (features.GetBool(kMediaForceSoftwareVideoDecoder)) {
