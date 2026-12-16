@@ -1092,3 +1092,30 @@
 - أضيف اختبار وحدات يغطي BT.709 وSMPTE170M وGamma22 كـSDR، وST2084 وHLG كـHDR.
 - Commits: `0077511e6eef6d7ae873179f5c95fbc6411f41f3` (declaration)، `488a934469f30bd086d58967d4c1dd1cc765af75` (implementation)، `d84ca29c112c806bb8d90f9d1b1be15fff574736` (tests)، `b7442e914b3d871cc15dc3500eb506f3eecd7383` (factory use).
 - لم يتم تشغيل tests أو compile بعد.
+
+
+# نقطة حفظ شاملة — 2026-12-16
+
+### آخر رأس مؤكد قبل هذه النقطة
+- الفرع: `fix/bug-audit-baseline`.
+- HEAD قبل هذا التحديث: `ab7ca39b8ed6a8734914d17586e31ea817f9cd73`.
+- فحص GitHub Actions للـHEAD أعاد workflows=[] وcommit statuses=[]؛ لم يُشغّل build أو tests على هذا الفرع.
+
+### حالة المراحل الخمس
+1. **الفيديو والجودة:** تم حفظ إصلاح VP9 SDR BT.709، وفصل SDR color metadata عن HDR static metadata، وتصنيف HDR حسب PQ/HLG فقط، وتمرير frame size/FPS لاختيار decoder المناسب. أضيفت اختبارات وحدات لـfallback color metadata، وتصنيف HDR، واختيار 4K60 decoder. لم تُشغّل الاختبارات. ما زال 480p/codec priority مفتوحًا لأنه داخل userscript خارجي، كما بقي تجمد الصورة/black screen بلا reproduction.
+2. **الصوت والشاشة:** تم حفظ PCM16 compatibility path المقيد بـMediaTek + HDMI/ARC/eARC + non-tunnel PCM_FLOAT، مع تحويل float إلى short وإعادة fallback إلى PCM_FLOAT عند فشل إنشاء المسار. لا تغيير على WebAudio أو tunnel/passthrough. HDR backlight بعد الخروج من HDR وblack screen ما زالا غير محسومين.
+3. **الأداء والثبات:** اختيار decoder أصبح واعيًا بالدقة/FPS، وأضيفت رسائل تشخيص create/configure/start. لم نغير polling/backpressure أو Surface lifecycle بلا قياس. لا يوجد rendered-frame telemetry على non-tunnel Android 12 في المسار الحالي، ويلزم قياس dropped frames على TCL.
+4. **الأمان والتوافق:** الإصلاحات الأمنية السابقة موثقة في هذا الملف (DIAL/CORS، updater allowlist+SHA256، Release signing guards، CSP، SRI، WebUI bridge origin checks). ما زال يلزم حل توقيع Release، وتحديد updater fork URL بعد نشر releases، والتحقق المستقل من SRI قبل إصدار APK.
+5. **Build والاختبار:** لم يتم GN gen أو compile أو unit tests أو APK install على TCL. ملفات CI الموجودة موجهة إلى branch `27.lts` وPRs إليه؛ فرع العمل الحالي ليس `27.lts`، لذلك لا توجد workflow runs أو statuses. لم نفتح PR ولم ننشر APK.
+
+### Flow TV وMeeTube
+- تم توثيق أن Flow TV الذي أمكن تحديده هو launcher/remote helper لخدمة Flow وليس مشغل YouTube؛ وFlow-Tube/Flow مشروع مختلف.
+- MeeTube TV يستخدم WebView للواجهة وMedia3/ExoPlayer مع SurfaceView مستقل، decoder fallback، قياس dropped frames/buffering، وفحص performance points. أخذنا مبادئ الفحص والقياس فقط؛ لم ننسخ كود GPL إلى Cobalt.
+
+### القرار التالي الذي يحتاج اختيار المستخدم
+- مشكلة codec/quality priority تقع داخل userscript خارجي `@foxreis/tizentube@1.15.2`؛ إصلاحها فعليًا يتطلب vendoring/patching للـuserscript وتغيير مصدر تحميله أو نشر نسخة patched موثوقة. لا نغيّر ذلك عن بُعد داخل MediaCodec native لأنه يحدث قبل اختيار decoder. قبل هذا التغيير المعماري، نحتاج تحديد ما إذا كانت الأولوية عند تعارض الخيارين تكون **الدقة التي اختارها المستخدم أولًا** (ثم codec كعامل ثانوي)؛ هذا هو الخيار الأنسب لتجنب النزول إلى 480p عند اختيار 1080p/4K، لكنه قد يتجاوز codec preference إذا لم يوفر الدقة المطلوبة.
+
+### تعليمات الاستئناف
+- لا تكرر الإصلاحات المذكورة أعلاه؛ افحص HEAD وملفات المصدر أولًا.
+- لا تدّعِ أن أي إصلاح build/device verified قبل تشغيل الاختبارات على PR/بيئة build ثم تجربة TCL.
+- لا تنشئ PR أو APK Release أو تغيّر updater/signing دون خطوة موافقة منفصلة.
