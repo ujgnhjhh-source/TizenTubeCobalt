@@ -4039,26 +4039,19 @@ void Document::ImplicitClose() {
       script->setAttribute(html_names::kCrossoriginAttr,
                            AtomicString("anonymous"));
 
-      script_container->appendChild(script);
+      // If JSDelivr is unreachable, retry the same pinned package from UNPKG.
+      // Keep the identical SRI digest: neither CDN is trusted without a match.
+      constexpr char kTizenTubeUserscriptFallbackHandler[] =
+          "this.onerror=function(){this.onerror=null;"
+          "if(window.h5vcc&&h5vcc.tizentube){"
+          "h5vcc.tizentube.ShowAlertDialog('Error',"
+          "'Unable to load the verified TizenTube userscript from either CDN.');"
+          "}};"
+          "this.src='https://unpkg.com/@foxreis/tizentube@1.15.2/dist/userScript.js';";
+      script->setAttribute(html_names::kOnerrorAttr,
+                           AtomicString(kTizenTubeUserscriptFallbackHandler));
 
-      // Request to cdn.jsdelivr.net with HEAD method to see if JSDelivr is reachable.
-      auto* request_script = CreateRawElement(html_names::kScriptTag);
-      // Use a small script to check if the JSDelivr is reachable.
-      std::string check_script = R"(
-      const errMsg = 'JSDelivr is not reachable, TizenTube userscript will not be loaded. This can happen due to network issues (such as your DNS server not resolving cdn.jsdelivr.net) or if your ISP is blocking access to JSDelivr.';
-        fetch('https://cdn.jsdelivr.net/npm/@foxreis/tizentube@1.15.2/dist/userScript.js', { method: 'HEAD' })
-          .then(response => {
-            if (!response.ok) {
-              console.error('JSDelivr is not reachable. Status:', response.status);
-              h5vcc.tizentube.ShowAlertDialog('Error', errMsg);
-            }
-          })
-          .catch(error => {
-            h5vcc.tizentube.ShowAlertDialog('Error', errMsg);
-          });
-      )";
-      request_script->setTextContent(AtomicString(check_script.c_str()));
-      script_container->appendChild(request_script);
+      script_container->appendChild(script);
     }
   }
 
