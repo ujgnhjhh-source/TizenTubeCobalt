@@ -987,3 +987,10 @@
 - تم فحص Builder وBridge وFormatBuilder. لم يتم تعديل ملفات التشغيل، ولم يتم build أو اختبار على تلفزيون TCL.
 - الخطوة التالية: تتبع مصدر قائمة الجودة/streams في واجهة التطبيق، ومعرفة كيف تُحوّل خيارات الدقة إلى اختيار stream فعلي، ثم ربط ذلك بقيود قدرات الجهاز. بالتوازي، يمكن إعداد telemetry محدودة في Java بعد مراجعة أسلوب logging.
 - لا نبدأ تعديل القائمة أو decoder fallback قبل اكتمال تتبع مصدر الجودة ونقاط تطبيق الاختيار.
+
+
+### تدقيق اختيار MediaCodec حسب دقة/معدل الإطارات — 2026-12-16
+- وجدنا أن `MediaCapabilitiesCache::FindVideoDecoder()` لديه بالفعل overload يقبل `frame_size` و`fps` ويستبعد decoders التي لا تعلن دعم المقاس/المعدل المطلوب عبر `VideoCapabilities.areSizeAndRateSupported()`.
+- لكن `DefaultMediaCodecFactory::CreateVideoMediaCodec()` كان يستدعي overload القديم دون frame size أو fps، فيختار أول decoder مطابق للـMIME/secure/HDR/tunnel حتى لو لم يعلن دعم دقة الفيديو الحالية. وقد يؤدي هذا إلى فشل تهيئة لاحق أو شاشة سوداء على بعض الأجهزة، مع غياب محاولة اختيار decoder آخر مناسب.
+- التغيير المقترح: تمرير `frame_size_hint` و`fps` في جميع محاولات الاختيار (HDR، ثم fallback غير HDR، ثم fallback من software إلى hardware)، مع إبقاء bitrate=0 لأنه غير متاح في هذه الطبقة. هذا يستخدم API موجودة ولا يضيف heuristics جديدة.
+- لم يتم تعديل factory في هذه النقطة بعد؛ سنفحص اختبارات MediaCapabilitiesCache ثم نضيف اختبارًا/تغييرًا إذا أمكن.
