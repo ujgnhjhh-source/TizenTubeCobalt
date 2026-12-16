@@ -109,6 +109,14 @@ TEST(MediaCodecVideoDecoderHelpersTest, EqualAndIsIdentity) {
   EXPECT_FALSE(IsIdentity(non_empty_mastering));
 }
 
+TEST(MediaCodecVideoDecoderHelpersTest, IsHdrTransfer) {
+  EXPECT_FALSE(IsHdrTransfer(kSbMediaTransferIdBt709));
+  EXPECT_FALSE(IsHdrTransfer(kSbMediaTransferIdSmpte170M));
+  EXPECT_FALSE(IsHdrTransfer(kSbMediaTransferIdGamma22));
+  EXPECT_TRUE(IsHdrTransfer(kSbMediaTransferIdSmpteSt2084));
+  EXPECT_TRUE(IsHdrTransfer(kSbMediaTransferIdAribStdB67));
+}
+
 TEST(MediaCodecVideoDecoderHelpersTest,
      GetColorMetadataForMediaCodec_DefaultsHighResolutionVp9ToBt709Sdr) {
   auto color_metadata = GetColorMetadataForMediaCodec(
