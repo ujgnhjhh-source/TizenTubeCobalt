@@ -646,3 +646,32 @@
 - كذلك، مسار C++ لا يرسل `ColorInfo` عندما تكون metadata هي الهوية الافتراضية BT.709/BT.709/BT.709/Limited؛ وبلاغ #402 وثّق workaround ناجحًا على جهاز آخر بإضافة BT.709 + SDR fallback لVP9 عالي الدقة عندما لا توجد metadata صريحة.
 - هذه ملاحظة root-cause مرشحة قوية، وليست إصلاحًا بعد. قبل التعديل، يجب إبقاء HDR static metadata مشروطة بقدرة HDR، وتمرير color standard/transfer/range المستلمة حتى عندما يكون decoder SDR-only، وإضافة fallback ضيق لـVP9 SDR عالي الدقة ذي metadata الافتراضية فقط. لا نغيّر اختيار codec أو نفرض decoder جديدًا.
 - لم يتم تعديل ملفات التشغيل في هذا التصحيح، ولم يتم build أو اختبار على TCL.
+
+
+## المرحلة الأولى — إصلاح VP9 SDR عالي الدقة/ألوان MediaCodec — 2026-12-16
+
+### التغييرات المنفذة والمحفوظه
+1. `starboard/android/shared/media_codec_bridge.cc`
+   - عند عدم وجود color metadata صريحة، وإذا كان codec هو VP9 وكانت الدقة الممررة لا تقل عن 1920x1080، يُنشأ color metadata افتراضي صريح: BT.709 + BT.709 SDR transfer + Limited range.
+   - هذا يطابق حالة metadata الافتراضية التي كانت `IsIdentity()` تتجاهلها، ويعالج فئة البلاغ #402 دون تعميم workaround على AV1/H.264/HEVC أو على VP9 منخفض الدقة.
+   - لا يُستخدم fallback عندما توجد metadata غير افتراضية؛ لذلك لا نعيد تصنيف HDR المعلن على أنه SDR.
+   - Commit الإصلاح: `f28e59b98598975b2f03394c4c7d8ca5b79fae9a`، وتحسين تنسيق السطر: `aa66d3afa52325d61f9285940fa21d26c6da8bd9`.
+2. `cobalt/android/apk/app/src/main/java/dev/cobalt/media/MediaCodecBridge.java`
+   - فصل تمرير color standard/transfer/range الخاص بـSDR عن شرط قدرة decoder على HDR.
+   - تمرير HDR static info فقط عندما يكون transfer PQ/HLG والـdecoder يعلن HDR capability؛ لا نرفق HDR static metadata افتراضية إلى SDR.
+   - Commit الإصلاح: `c2da6add7f0dc5854a6a932d6be165019307157f`.
+
+### فحص المصدر بعد الحفظ
+- أُعيد جلب الملفين من الفرع بعد التعديل، وتم التأكد من وجود fallback VP9 المحدود ومن فصل SDR metadata عن HDR static info.
+- لا توجد تغييرات على الواجهة أو الألوان/التصميم المرئي للواجهة؛ التغييرات داخل مسار إعداد MediaCodec فقط.
+- يوجد target اختبارات C++ `//starboard/android/shared:starboard_platform_tests` ويضم اختبارات MediaCodecVideoDecoder الحالية. لم نضف بعد اختبارًا آليًا مباشرًا لحالة Java MediaFormat أو fallback الذي ينشئه MediaCodecBridge.
+
+### ما لم يتم التحقق منه بعد
+- لم يتم تشغيل clang-format/format check، GN gen، compile، Android build، unit tests، أو اختبار على TCL؛ لذلك لا يوصف الإصلاح بأنه build-verified أو device-verified.
+- لم يُحسم بعد هل يصلح هذا التغيير مشكلة الألوان على TCL تحديدًا؛ بلاغ #402 أبلغ نجاح workaround على جهاز مختلف، وعلينا اختبار TCL عند توفر APK وسجل تشغيل.
+
+### بقية المرحلة الأولى — ما زال مفتوحًا
+- تتبع مشكلة اختيار الجودة/الحد الأقصى 480p رغم اختيار 1080p، وتحديد هل السبب في userscript أو إعدادات YouTube أو codec negotiation.
+- تدقيق اختيار decoder/VP9/AV1 والقدرات والدقة القصوى في Starboard، دون فرض codec أو Software Decoder على المستخدم.
+- تدقيق freeze/drop-frame/الصوت المستمر أثناء تجمد الصورة، وربطه بحالة decoder/Surface/queue قبل تعديلها.
+- لا ننتقل إلى مرحلة الصوت/HDR الشاملة قبل توثيق نتيجة هذه البنود، لكن أي finding أو تعديل جديد سيُحفظ في commit مستقل.
