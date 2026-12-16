@@ -366,6 +366,41 @@ TEST_F(MediaCapabilitiesCacheTest, FindVideoDecoder_Overload) {
             "OMX.google.vp9.decoder");
 }
 
+TEST_F(MediaCapabilitiesCacheTest,
+       FindVideoDecoder_RespectsResolutionAndFrameRate) {
+  EXPECT_CALL(*mock_media_capabilities_provider_,
+              GetCodecCapabilities(testing::_, testing::_))
+      .WillOnce(testing::Invoke([](auto&, auto& video_caps) {
+        MediaCapabilitiesProvider::VideoCodecCapabilities caps;
+        caps.push_back(std::make_unique<MockVideoCodecCapability>(
+            "OMX.test.vp9.1080p",
+            /*is_secure_req=*/false, /*is_secure_sup=*/false,
+            /*is_tunnel_req=*/false, /*is_tunnel_sup=*/false,
+            /*is_software_decoder=*/false, /*is_hdr_capable=*/false,
+            Range{0, 1920}, Range{0, 1080}, Range{0, 10'000'000},
+            Range{0, 30}));
+        caps.push_back(std::make_unique<MockVideoCodecCapability>(
+            "OMX.test.vp9.4k60",
+            /*is_secure_req=*/false, /*is_secure_sup=*/false,
+            /*is_tunnel_req=*/false, /*is_tunnel_sup=*/false,
+            /*is_software_decoder=*/false, /*is_hdr_capable=*/false,
+            Range{0, 3840}, Range{0, 2160}, Range{0, 20'000'000},
+            Range{0, 60}));
+        video_caps["video/x-vnd.on2.vp9"] = std::move(caps);
+      }));
+
+  EXPECT_EQ(cache_->FindVideoDecoder(
+                "video/x-vnd.on2.vp9",
+                /*must_support_secure=*/false,
+                /*must_support_hdr=*/false,
+                /*require_software_codec=*/false,
+                /*must_support_tunnel_mode=*/false,
+                Size{3840, 2160},
+                /*bitrate=*/0,
+                /*fps=*/60),
+            "OMX.test.vp9.4k60");
+}
+
 TEST_F(MediaCapabilitiesCacheTest, RejectLowPerformanceSoftwareDecoder) {
   EXPECT_CALL(*mock_media_capabilities_provider_,
               GetCodecCapabilities(testing::_, testing::_))
