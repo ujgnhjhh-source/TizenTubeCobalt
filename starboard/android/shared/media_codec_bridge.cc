@@ -19,7 +19,6 @@
 #include "base/android/jni_string.h"
 #include "starboard/android/shared/media_capabilities_cache.h"
 #include "starboard/android/shared/media_common.h"
-#include "starboard/android/shared/media_codec_video_decoder_helpers.h"
 #include "starboard/common/check_op.h"
 #include "starboard/common/media.h"
 #include "starboard/common/string.h"
@@ -172,16 +171,9 @@ MediaCodecBridge::CreateVideoMediaCodec(
     const MediaCodec::VideoPlatformOptions& platform_options) {
   JNIEnv* env = AttachCurrentThread();
 
-  const auto effective_color_metadata = GetColorMetadataForMediaCodec(
-      video_codec, frame_size_hint, color_metadata);
-  if (!color_metadata && effective_color_metadata) {
-    SB_LOG(INFO) << "Applying explicit BT.709 SDR color metadata to "
-                    "high-resolution VP9.";
-  }
-
   ScopedJavaLocalRef<jobject> j_color_info(nullptr);
-  if (effective_color_metadata) {
-    const auto& metadata = *effective_color_metadata;
+  if (color_metadata) {
+    const auto& metadata = *color_metadata;
     jint color_standard = SbMediaPrimaryIdToColorStandard(metadata.primaries);
     jint color_transfer = SbMediaTransferIdToColorTransfer(metadata.transfer);
     jint color_range = SbMediaRangeIdToColorRange(metadata.range);
