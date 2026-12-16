@@ -1035,49 +1035,301 @@ public class BaseStarboardBridge {
     }
   }
 
+  private static final String OFFICIAL_TIZENTUBE_RELEASE_REPO = "reisxd/TizenTubeCobalt";
+  private static final long MAX_UPDATE_APK_SIZE_BYTES = 256L * 1024L * 1024L;
+  private static final int UPDATE_CONNECT_TIMEOUT_MS = 15000;
+  private static final int UPDATE_READ_TIMEOUT_MS = 30000;
+
+  private static final class OfficialReleaseAsset {
+    final String tag;
+    final String assetName;
+    String sha256;
+    long size;
+
+    OfficialReleaseAsset(String tag, String assetName) {
+      this.tag = tag;
+      this.assetName = assetName;
+    }
+  }
+
+  // Accept only the two APK assets published by the official TizenTube Cobalt
+  // updater. A renderer-supplied URL must never become an arbitrary downloader.
+  private static OfficialReleaseAsset parseOfficialReleaseAssetUrl(String value) {
+    try {
+      java.net.URI uri = new java.net.URL(value).toURI();
+      if (!"https".equalsIgnoreCase(uri.getScheme())
+          || !"github.com".equalsIgnoreCase(uri.getHost())
+          || uri.getPort() != -1
+          || uri.getUserInfo() != null
+          || uri.getRawQuery() != null
+          || uri.getRawFragment() != null) {
+        return null;
+      }
+
+      String rawPath = uri.getRawPath();
+      if (rawPath == null || rawPath.indexOf('%') >= 0) {
+        return null;
+      }
+      String[] segments = rawPath.split("/", -1);
+      if (segments.length != 7
+          || !"".equals(segments[0])
+          || !"reisxd".equals(segments[1])
+          || !"TizenTubeCobalt".equals(segments[2])
+          || !"releases".equals(segments[3])
+          || !"download".equals(segments[4])) {
+        return null;
+      }
+
+      String tag = segments[5];
+      String assetName = segments[6];
+      if (!tag.matches("v[0-9][A-Za-z0-9._-]{0,63}")
+          || (!"cobalt-arm.apk".equals(assetName)
+              && !"cobalt-arm64.apk".equals(assetName))) {
+        return null;
+      }
+      return new OfficialReleaseAsset(tag, assetName);
+    } catch (Exception e) {
+      return null;
+    }
+  }
+
+  private static String readBoundedUtf8(java.io.InputStream input, int maxBytes)
+      throws java.io.IOException {
+    java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+    byte[] buffer = new byte[8192];
+    int count;
+    int total = 0;
+    while ((count = input.read(buffer)) != -1) {
+      total += count;
+      if (total > maxBytes) {
+        throw new java.io.IOException("GitHub release metadata is too large");
+      }
+      output.write(buffer, 0, count);
+    }
+    return output.toString("UTF-8");
+  }
+
+  private OfficialReleaseAsset fetchOfficialReleaseAsset(
+      OfficialReleaseAsset requested, String requestedUrl) throws Exception {
+    String apiUrl = "https://api.github.com/repos/"
+        + OFFICIAL_TIZENTUBE_RELEASE_REPO
+        + "/releases/tags/" + android.net.Uri.encode(requested.tag);
+    java.net.HttpURLConnection connection =
+        (java.net.HttpURLConnection) new java.net.URL(apiUrl).openConnection();
+    connection.setInstanceFollowRedirects(false);
+    connection.setConnectTimeout(UPDATE_CONNECT_TIMEOUT_MS);
+    connection.setReadTimeout(UPDATE_READ_TIMEOUT_MS);
+    connection.setRequestProperty("Accept", "application/vnd.github+json");
+    connection.setRequestProperty("User-Agent", "TizenTubeCobalt-Updater");
+
+    try {
+      if (connection.getResponseCode() != java.net.HttpURLConnection.HTTP_OK) {
+        throw new java.io.IOException("Unable to verify official GitHub release");
+      }
+      org.json.JSONObject release =
+          new org.json.JSONObject(readBoundedUtf8(connection.getInputStream(), 1024 * 1024));
+      if (!requested.tag.equals(release.optString("tag_name"))
+          || release.optBoolean("draft", true)
+          || release.optBoolean("prerelease", true)) {
+        throw new java.io.IOException("Release is not a published stable release");
+      }
+
+      org.json.JSONArray assets = release.optJSONArray("assets");
+      if (assets == null) {
+        throw new java.io.IOException("Release has no assets");
+      }
+      for (int i = 0; i < assets.length(); i++) {
+        org.json.JSONObject asset = assets.optJSONObject(i);
+        if (asset == null || !requested.assetName.equals(asset.optString("name"))) {
+          continue;
+        }
+
+        String downloadUrl = asset.optString("browser_download_url");
+        String digest = asset.optString("digest");
+        long size = asset.optLong("size", -1L);
+        if (!requestedUrl.equals(downloadUrl)
+            || !digest.matches("sha256:[0-9a-fA-F]{64}")
+            || size <= 0
+            || size > MAX_UPDATE_APK_SIZE_BYTES) {
+          throw new java.io.IOException("Official release asset metadata is invalid");
+        }
+        requested.sha256 = digest.substring("sha256:".length()).toLowerCase(java.util.Locale.ROOT);
+        requested.size = size;
+        return requested;
+      }
+      throw new java.io.IOException("APK asset was not found in the official release");
+    } finally {
+      connection.disconnect();
+    }
+  }
+
+  private static boolean isAllowedReleaseDownloadHost(String host) {
+    return "github.com".equalsIgnoreCase(host)
+        || "release-assets.githubusercontent.com".equalsIgnoreCase(host)
+        || "objects.githubusercontent.com".equalsIgnoreCase(host);
+  }
+
+  private java.io.File downloadAndVerifyOfficialApk(
+      String downloadUrl, OfficialReleaseAsset asset) throws Exception {
+    java.io.File tempFile =
+        new java.io.File(mAppContext.getFilesDir(), "downloaded_app.apk.tmp");
+    if (tempFile.exists() && !tempFile.delete()) {
+      throw new java.io.IOException("Unable to clear previous temporary APK");
+    }
+
+    try {
+      String currentUrl = downloadUrl;
+      for (int redirectCount = 0; redirectCount <= 5; redirectCount++) {
+        java.net.URL current = new java.net.URL(currentUrl);
+        if (!"https".equalsIgnoreCase(current.getProtocol())
+            || !isAllowedReleaseDownloadHost(current.getHost())
+            || current.getUserInfo() != null
+            || (current.getPort() != -1 && current.getPort() != 443)) {
+          throw new java.io.IOException("Blocked untrusted APK download redirect");
+        }
+
+        java.net.HttpURLConnection connection =
+            (java.net.HttpURLConnection) current.openConnection();
+        connection.setInstanceFollowRedirects(false);
+        connection.setConnectTimeout(UPDATE_CONNECT_TIMEOUT_MS);
+        connection.setReadTimeout(UPDATE_READ_TIMEOUT_MS);
+        connection.setRequestProperty("User-Agent", "TizenTubeCobalt-Updater");
+
+        int status = connection.getResponseCode();
+        if (status >= 300 && status < 400) {
+          String location = connection.getHeaderField("Location");
+          connection.disconnect();
+          if (location == null || redirectCount == 5) {
+            throw new java.io.IOException("Too many or invalid APK download redirects");
+          }
+          java.net.URL next = new java.net.URL(current, location);
+          if (!"https".equalsIgnoreCase(next.getProtocol())
+              || !isAllowedReleaseDownloadHost(next.getHost())
+              || next.getUserInfo() != null
+              || (next.getPort() != -1 && next.getPort() != 443)) {
+            throw new java.io.IOException("APK download redirected to an untrusted host");
+          }
+          currentUrl = next.toExternalForm();
+          continue;
+        }
+
+        try {
+          if (status != java.net.HttpURLConnection.HTTP_OK) {
+            throw new java.io.IOException("Official APK download failed: HTTP " + status);
+          }
+          long contentLength = connection.getContentLengthLong();
+          if (contentLength >= 0 && contentLength != asset.size) {
+            throw new java.io.IOException("APK size does not match release metadata");
+          }
+
+          java.security.MessageDigest digest =
+              java.security.MessageDigest.getInstance("SHA-256");
+          long total = 0;
+          byte[] buffer = new byte[8192];
+          try (java.io.InputStream input = connection.getInputStream();
+               java.io.FileOutputStream output = new java.io.FileOutputStream(tempFile)) {
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+              total += count;
+              if (total > MAX_UPDATE_APK_SIZE_BYTES || total > asset.size) {
+                throw new java.io.IOException("APK download exceeded its allowed size");
+              }
+              digest.update(buffer, 0, count);
+              output.write(buffer, 0, count);
+            }
+            output.flush();
+          }
+
+          if (total != asset.size) {
+            throw new java.io.IOException("APK download is incomplete");
+          }
+          StringBuilder actualDigest = new StringBuilder(64);
+          for (byte value : digest.digest()) {
+            actualDigest.append(String.format(java.util.Locale.ROOT, "%02x", value & 0xff));
+          }
+          if (!asset.sha256.equals(actualDigest.toString())) {
+            throw new java.io.IOException("APK SHA-256 verification failed");
+          }
+
+          android.content.pm.PackageInfo archiveInfo =
+              mAppContext.getPackageManager().getPackageArchiveInfo(tempFile.getAbsolutePath(), 0);
+          if (archiveInfo == null
+              || !mAppContext.getPackageName().equals(archiveInfo.packageName)) {
+            throw new java.io.IOException("Downloaded APK is not the installed TizenTube package");
+          }
+
+          java.io.File apkFile =
+              new java.io.File(mAppContext.getFilesDir(), "downloaded_app.apk");
+          if (apkFile.exists() && !apkFile.delete()) {
+            throw new java.io.IOException("Unable to replace previous APK");
+          }
+          if (!tempFile.renameTo(apkFile)) {
+            throw new java.io.IOException("Unable to finalize verified APK");
+          }
+          return apkFile;
+        } finally {
+          connection.disconnect();
+        }
+      }
+      throw new java.io.IOException("Unable to download official APK");
+    } catch (Exception e) {
+      tempFile.delete();
+      throw e;
+    }
+  }
+
   @CalledByNative
   protected boolean installAppFromURL(String url) {
-    java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newSingleThreadExecutor();
-    android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-    executor.execute(() -> {
-      java.io.File apkFile = new java.io.File(mAppContext.getFilesDir(), "downloaded_app.apk");
-      boolean success = false;
-      try (java.io.InputStream in = new java.net.URL(url).openStream();
-           java.io.OutputStream out = new java.io.FileOutputStream(apkFile)) {
-        byte[] buffer = new byte[8192];
-        int len;
-        long total = 0;
-        while ((len = in.read(buffer)) != -1) {
-          out.write(buffer, 0, len);
-          total += len;
-        }
-        out.flush();
-        success = true;
-      } catch (Exception e) {
-      }
-      if (success) {
-        mainHandler.post(() -> {
-          try {
-            android.net.Uri contentUri = androidx.core.content.FileProvider.getUriForFile(
-                mAppContext,
-                mAppContext.getPackageName() + ".fileprovider",
-                apkFile);
-            android.content.Intent installIntent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
-            installIntent.setDataAndType(contentUri, "application/vnd.android.package-archive");
-            installIntent.setFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION | android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-            Activity activity = mActivityHolder.get();
-            if (activity != null) {
-              activity.startActivity(installIntent);
-            } else {
-              mAppContext.startActivity(installIntent);
+    OfficialReleaseAsset requested = parseOfficialReleaseAssetUrl(url);
+    if (requested == null) {
+      android.util.Log.e(TAG, "Blocked non-official TizenTube APK update URL");
+      return false;
+    }
+
+    java.util.concurrent.ExecutorService executor =
+        java.util.concurrent.Executors.newSingleThreadExecutor();
+    android.os.Handler mainHandler =
+        new android.os.Handler(android.os.Looper.getMainLooper());
+    try {
+      executor.execute(() -> {
+        try {
+          OfficialReleaseAsset verified =
+              fetchOfficialReleaseAsset(requested, url);
+          java.io.File apkFile = downloadAndVerifyOfficialApk(url, verified);
+          mainHandler.post(() -> {
+            try {
+              android.net.Uri contentUri = androidx.core.content.FileProvider.getUriForFile(
+                  mAppContext,
+                  mAppContext.getPackageName() + ".fileprovider",
+                  apkFile);
+              android.content.Intent installIntent =
+                  new android.content.Intent(android.content.Intent.ACTION_VIEW);
+              installIntent.setDataAndType(
+                  contentUri, "application/vnd.android.package-archive");
+              installIntent.setFlags(
+                  android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                      | android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+              Activity activity = mActivityHolder.get();
+              if (activity != null) {
+                activity.startActivity(installIntent);
+              } else {
+                mAppContext.startActivity(installIntent);
+              }
+            } catch (Exception e) {
+              android.util.Log.e(TAG, "Unable to launch verified APK installer", e);
             }
-          } catch (Exception e) {
-          }
-        });
-      } else {
-      }
+          });
+        } catch (Exception e) {
+          android.util.Log.e(TAG, "Official TizenTube APK update verification failed", e);
+        } finally {
+          executor.shutdown();
+        }
+      });
+    } catch (Exception e) {
       executor.shutdown();
-    });
+      android.util.Log.e(TAG, "Unable to start TizenTube APK update", e);
+      return false;
+    }
     return true;
   }
 
