@@ -92,3 +92,22 @@
 تعذر جلب بعض ملفات طبقة content/chrome المتوقعة من المسارات الشائعة (404)، لذلك لم أؤكد بعد هل صفحة `chrome://media-internals` متاحة في نسخة Cobalt/TV أو إن كانت واجهة التطبيق تعرض PipelineStatistics. لا نفترض توفرها حتى نفحص wiring الفعلي.
 
 **قرار:** لا نضيف لوحة تشخيص جديدة قبل التأكد من صفحة/مسار السجلات الموجود أصلًا. الخطوة التالية تحديد ملفات التنفيذ الموجودة فعليًا في هذا الفرع ثم تتبع ربط WebMediaPlayer وMediaLog بها.
+
+
+## متابعة ربط MediaLog وواجهة التشخيص — 2026-12-16
+
+### ما تم تأكيده من المصدر
+- `content/browser/renderer_host/render_process_host_impl.cc` يمرر `CreateMediaLogRecordHost()` إلى `MediaInternals::CreateMediaLogRecords()`؛ أي أن قناة MediaLog من عملية renderer إلى browser موصولة فعليًا في هذا الفرع.
+- `content/browser/media/media_internals.cc` ينشئ `MediaInternalLogRecordsImpl`، ويمرر الأحداث إلى `MediaInternals::OnMediaEvents()`، كما يحتفظ بالأحداث التاريخية ويرسل تحديثاتها للمشتركين.
+- `content/browser/media/media_internals_handler.cc` يسجل رسالة WebUI باسم `getEverything`، ويحقن تحديثات JavaScript في الإطار الرئيسي بعد اكتمال تحميل الصفحة.
+- `content/browser/media/media_internals_proxy.cc` يربط واجهة الصفحة بـ`MediaInternals::GetInstance()` ويطلب السجلات التاريخية.
+- `content/browser/media/media_internals_ui.cc` ينشئ مورد WebUI على المضيف `kChromeUIMediaInternalsHost` ويضيف موارد الواجهة، و`content/browser/BUILD.gn` يدرج ملفات MediaInternals الأساسية وملفات UI/handler/proxy ضمن مصادر البناء.
+
+### ما لم يُحسم
+- وجود ملفات التنفيذ وإدراجها في `content/browser/BUILD.gn` لا يثبت وحده أن مسار `chrome://media-internals` مسجل ومتاح من واجهة Cobalt النهائية على Android TV؛ لم يُحسم تسجيل WebUI host في إعدادات المتصفح الخاصة بهذا البناء.
+- لم يُختبر فتح الصفحة على TCL، ولم يتم build. لذلك لا نطلب من المستخدم الاعتماد عليها بعد.
+
+### الاستنتاج والخطوة التالية
+- لم تعد الفجوة في نقل MediaLog من renderer إلى browser؛ هذا المسار موجود. الفجوة هي إثبات إتاحة صفحة WebUI في بناء Cobalt/Android، أو تحديد مسار تشخيص موجود بديلًا.
+- الخطوة التالية هي تتبع تسجيل `kChromeUIMediaInternalsHost` وتهيئة WebUI في Starboard/Cobalt Android، ثم تحديد ما إذا كان يمكن الوصول إلى صفحة التشخيص دون إضافة واجهة جديدة.
+- لا حاجة لإضافة عدادات dropped frames جديدة الآن؛ نستخدم PipelineStatistics وMediaLog الموجودين إذا ثبتت إمكانية قراءتهما.
