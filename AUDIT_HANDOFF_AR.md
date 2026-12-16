@@ -834,3 +834,40 @@
 - لم يُنسخ أي كود ولم يتغير كود التشغيل.
 - لم يتم build أو اختبار على TCL.
 - الخطوة التالية: فحص مصدر MeeTube TV الأقرب معماريًا لأنه fork لـSmartTube، واستخراج أي إصلاحات عامة يمكن تكييفها مع Cobalt دون تغيير التصميم أو إدخال اعتماد GPL غير مقبول؛ ثم الرجوع إلى تتبع decoder capabilities والجودة في Cobalt.
+
+
+## تدقيق مصدر MeeTube TV نفسه ومقارنته بمسار Cobalt — 2026-12-16
+
+### المصدر الذي تمت مراجعته
+- المستودع: https://github.com/yashoncode/meetube-tv
+- الفرع: `main`، والـREADME يعلن MeeTube TV 2.0.0؛ ملف README يعلن GPL-3.0 ويذكر استخدام AndroidX Media3.
+- ملفات تمت قراءتها/البحث فيها:
+  - `android/app/src/main/java/io/yash/meetube/tv/MainActivity.java`
+  - `android/app/src/main/java/io/yash/meetube/tv/NativeVideo.java`
+  - `src/youtube/core/platform.ts`
+  - `src/youtube/api/prefs.ts`
+  - `src/youtube/api/streams.ts`
+  - `src/youtube/player/room.ts`
+  - `CHANGELOG.md`
+- commit المصدر الذي أعادته نتائج البحث: `6670baad927527a722d13cad810f97c198f3399b`.
+- SHA للملفات الأساسية التي جُلبت: MainActivity.java `da713c22f1616047a0c9d6ae584f6656ed7ebb67`، NativeVideo.java `8852f459b10a7cb40f9d5626f2c118315f1a4f0c`، platform.ts `0b520cb682faa2cc64d05f3f4a0764b46d65407d`، prefs.ts `de032172bddb72ba41c27832afc2836c487b48f4`، streams.ts `(تم جلبه؛ SHA غير مثبت في المقتطف الحالي)`، room.ts `f8a015fa4142a0aa84a3eee4d5a4740af8b1ed2d`، CHANGELOG.md `c3ec3eb14a3e7a56340559e4d61b862261804d88`.
+
+### نتائج تقنية قابلة للاستفادة كمبادئ، لا كنسخ كود
+1. **فحص قدرة decoder حسب الملف نفسه:** MeeTube TV يعرّف واجهة `decodes(codec,width,height,fps)` ويستخدم MediaCodec capabilities، ويفحص دعم المقاس ومعدل الإطارات. توجد أيضًا مقارنة `PerformancePoint.covers(wanted)` عندما يوفرها النظام. هذا أدق من الاعتماد على اسم الشركة/الموديل أو Android API فقط.
+2. **فصل hardware عن software:** المصدر يميز decoder hardware، ويضع حدًا محافظًا للـsoftware عند 1080 lines؛ AV1 وأي مقاس أكبر من 1080 لا يُعرضان كمدعومين إلا عبر hardware. التعليق يذكر سببًا عمليًا: 4K VP9 على software decoder في emulator أسقط إطارات. هذا حد تصميم MeeTube وليس قيمة ننسخها تلقائيًا إلى Cobalt؛ يجب أولًا معرفة سياسة Cobalt الحالية وأجهزة الاختبار.
+3. **Preload منفصل عن playback buffer:** changelog يذكر أن card previews تستخدم buffer صغيرًا منفصلًا عن buffer المشغل. هذا يمنع المعاينة من منافسة التشغيل على الذاكرة/البيانات؛ نحتاج فحص ما إذا كان Cobalt أصلًا ينشئ player للمعاينات قبل اقتراح تغيير.
+4. **بدء التشغيل والاسترداد:** changelog يذكر بدء playback بعد 0.5 ثانية buffered واستعادة stall عند 1.5 ثانية، مع buffer افتراضي High. هذه أرقام إعدادات مشروع آخر ولا تُنقل مباشرة؛ Cobalt يملك pipeline وpreroll وإدارة backpressure مختلفة، وأي تغيير عشوائي قد يزيد استهلاك RAM أو يسبب تأخيرًا.
+5. **خفض الذاكرة:** MeeTube يذكر توفير قرابة 50 MB بإغلاق WebView مخفي بعد استخراج token. لا يوجد ما يثبت وجود WebView token helper مماثل في Cobalt، لذلك لا نبحث عن تطبيق حرفي لهذا التغيير دون إثبات وجود المسار نفسه.
+6. **المراقبة:** MeeTube يوفر Stats for nerds تتضمن buffer وcodec وframes/sec وطبقة العرض؛ هذه فكرة تشخيصية مفيدة، لكن يجب تصميمها بما يتناسب مع telemetry المتاحة في Cobalt، لا نسخ واجهة/كود.
+
+### مقارنة مباشرة مع Cobalt
+- Cobalt يستخدم مسار Starboard/MediaCodec أصليًا، بينما MeeTube TV يعتمد WebView + Media3/ExoPlayer؛ لذلك قيم LoadControl وExoPlayer retry وbuffer ليست patch قابلة للنقل.
+- Cobalt يحتوي بالفعل على MediaCodecVideoDecoder مع preroll وframe tracking وpending-input backpressure؛ لذلك الأولوية هي قياس المسار الموجود وفهمه قبل تغيير أحجام الطوابير.
+- في Cobalt، `MediaCodecUtil.java` لديه VP9 allowlist مرتبطة بـBuild.BRAND وBuild.MODEL. هذه allowlist لا تكفي وحدها لإثبات قدرة جهاز بعينه، ويجب مراجعة فحص capabilities الفعلي بالتوازي.
+- **قيد الترخيص:** MeeTube TV يعلن GPL-3.0. لا يتم نسخ أي كود منه إلى مشروع Cobalt ذي ملفات Apache-2.0 قبل مراجعة التوافق القانوني والترخيص مع المستخدم. الملاحظات أعلاه وصف معماري عام وليست نسخًا من المصدر.
+
+### قرار ونقطة التوقف
+- لا تغييرات على ملفات الكود في Cobalt في هذه الجولة.
+- لا build ولا اختبار على تلفزيون TCL.
+- لا نغيّر buffer أو preroll أو codec policy الآن؛ لا توجد قياسات تشغيل فعلية على جهاز المستخدم تبرر ذلك.
+- الخطوة التالية: فحص تنفيذ Cobalt داخل `MediaCodecUtil.java` لكيفية تعداد decoders وتطبيق allowlist ثم مطابقة ذلك مع `MediaCodecVideoDecoder` وواجهة capabilities؛ وبعدها توثيق فجوة قابلة للاختبار قبل تعديل صغير.
