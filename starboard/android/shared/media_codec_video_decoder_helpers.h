@@ -42,6 +42,9 @@ bool Equal(const SbMediaMasteringMetadata& lhs,
 
 bool IsIdentity(const SbMediaColorMetadata& color_metadata);
 
+// Returns true only for HDR transfer functions (PQ/ST 2084 or HLG).
+bool IsHdrTransfer(SbMediaTransferId transfer);
+
 // Returns the supplied color metadata, or an explicit BT.709 SDR default for
 // high-resolution VP9 when the stream metadata is omitted/identity. Other
 // codecs and lower resolutions are left unchanged.
