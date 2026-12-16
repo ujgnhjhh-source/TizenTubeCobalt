@@ -994,3 +994,11 @@
 - لكن `DefaultMediaCodecFactory::CreateVideoMediaCodec()` كان يستدعي overload القديم دون frame size أو fps، فيختار أول decoder مطابق للـMIME/secure/HDR/tunnel حتى لو لم يعلن دعم دقة الفيديو الحالية. وقد يؤدي هذا إلى فشل تهيئة لاحق أو شاشة سوداء على بعض الأجهزة، مع غياب محاولة اختيار decoder آخر مناسب.
 - التغيير المقترح: تمرير `frame_size_hint` و`fps` في جميع محاولات الاختيار (HDR، ثم fallback غير HDR، ثم fallback من software إلى hardware)، مع إبقاء bitrate=0 لأنه غير متاح في هذه الطبقة. هذا يستخدم API موجودة ولا يضيف heuristics جديدة.
 - لم يتم تعديل factory في هذه النقطة بعد؛ سنفحص اختبارات MediaCapabilitiesCache ثم نضيف اختبارًا/تغييرًا إذا أمكن.
+
+
+### إصلاح اختيار decoder حسب الدقة وFPS — 2026-12-16
+- تم تعديل `starboard/android/shared/media_codec.cc` لتمرير `frame_size_hint` و`fps` إلى overload الموجود من `MediaCapabilitiesCache::FindVideoDecoder()` في محاولات اختيار decoder الثلاث: HDR، ثم non-HDR fallback، ثم software-to-hardware fallback. بقي bitrate=0 لأنه غير متاح في هذه الطبقة.
+- هذا يمنع اختيار decoder لا يعلن دعم أبعاد الفيديو ومعدل إطاراته الحالي، قبل محاولة إنشاء MediaCodec. لا يفرض VP9/AV1 ولا يغيّر codec المفضل؛ يختار فقط من decoders التي تعلن دعم MIME + secure/HDR/tunnel + resolution/fps المطلوب.
+- أضيف اختبار `FindVideoDecoder_RespectsResolutionAndFrameRate` إلى `media_capabilities_cache_test.cc`: codec أول يدعم 1080p30 فقط، والثاني يدعم 4K60؛ طلب 4K60 يجب أن يختار الثاني.
+- Commits: `e4629e65192917d46f6e4b674a2ea7f7e45c2bde` (unit test)، `1d9ce219e47259ef84998eac3304628c50832703` (factory integration).
+- لم يتم تشغيل الاختبار أو compile بعد. هذا يثبت selection capability filtering في source/test، لا يثبت أن codec يحقق الأداء الفعلي أو لا يسقط frames.
