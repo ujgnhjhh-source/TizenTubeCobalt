@@ -1002,3 +1002,12 @@
 - أضيف اختبار `FindVideoDecoder_RespectsResolutionAndFrameRate` إلى `media_capabilities_cache_test.cc`: codec أول يدعم 1080p30 فقط، والثاني يدعم 4K60؛ طلب 4K60 يجب أن يختار الثاني.
 - Commits: `e4629e65192917d46f6e4b674a2ea7f7e45c2bde` (unit test)، `1d9ce219e47259ef84998eac3304628c50832703` (factory integration).
 - لم يتم تشغيل الاختبار أو compile بعد. هذا يثبت selection capability filtering في source/test، لا يثبت أن codec يحقق الأداء الفعلي أو لا يسقط frames.
+
+
+## المرحلة الثالثة — الأداء والثبات / dropped frames — 2026-12-16
+- تم فحص مسار decoder input/output threads و`ProcessOutputBuffer` و`VideoFrameTracker` و`MediaCodec.OnFrameRenderedListener`.
+- الـframe-render callback/VideoFrameTracker غير مفعّل في non-tunnel على Android 12 لأن `is_video_frame_tracker_enabled_` لا يصبح true إلا API 34+ أو tunnel mode. لذلك لا يمكن حاليًا الاعتماد على rendered-frame telemetry على TCL Android 12 من هذا المسار دون تغيير نطاق دعم callback والتحقق من سلوكه على API31.
+- يوجد backpressure experiment `Media.FixNeedMoreInputBackpressure` وdefault pending-input queue 128؛ الكود يذكر تجربة سابقة لارتفاع pending frames إلى 2000+، لكن لم نجد دليلًا أن التجربة مفعلة على هذا fork أو أن هذا هو سبب تجمد #397.
+- لا نفعّل experiment افتراضيًا ولا نغير polling intervals أو cached-frame limits عشوائيًا؛ هذه التغييرات تؤثر على التزامن والـA/V sync وقد تزيد التقطيع إن لم تُقَس.
+- التغيير الآمن المنفذ في هذه المرحلة هو اختيار decoder يعلن دعم `frame_size_hint + fps`، مع اختبار يثبت اختيار 4K60-capable decoder بدل decoder محدود بـ1080p30. Commits موثقة أعلاه.
+- المتبقي: قياس decoder input/output/rendered timestamps وdropped frames على Android 12، والتحقق من Surface release/recreate وذاكرة output buffers. لا يوجد بعد root cause مؤكد لتجمّد الصورة أو black screen.
