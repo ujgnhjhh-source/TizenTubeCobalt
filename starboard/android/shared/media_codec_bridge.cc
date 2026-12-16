@@ -171,18 +171,37 @@ MediaCodecBridge::CreateVideoMediaCodec(
     const MediaCodec::VideoPlatformOptions& platform_options) {
   JNIEnv* env = AttachCurrentThread();
 
+  // Some Android VP9 decoders misinterpret high-resolution SDR when the
+  // stream uses the default BT.709 limited-range color metadata and the
+  // platform omits that identity metadata from MediaFormat. Pass the default
+  // explicitly for high-resolution VP9 only; never infer SDR when the stream
+  // supplied non-default (possibly HDR) metadata.
+  SbMediaColorMetadata default_vp9_sdr_color_metadata = {};
+  const SbMediaColorMetadata* effective_color_metadata = color_metadata;
+  if (!effective_color_metadata && video_codec == kSbMediaVideoCodecVp9 &&
+      frame_size_hint.width >= 1920 && frame_size_hint.height >= 1080) {
+    default_vp9_sdr_color_metadata.primaries = kSbMediaPrimaryIdBt709;
+    default_vp9_sdr_color_metadata.transfer = kSbMediaTransferIdBt709;
+    default_vp9_sdr_color_metadata.range = kSbMediaRangeIdLimited;
+    effective_color_metadata = &default_vp9_sdr_color_metadata;
+    SB_LOG(INFO) << "Applying explicit BT.709 SDR color metadata to "
+                    "high-resolution VP9.";
+  }
+
   ScopedJavaLocalRef<jobject> j_color_info(nullptr);
-  if (color_metadata) {
+  if (effective_color_metadata) {
     jint color_standard =
-        SbMediaPrimaryIdToColorStandard(color_metadata->primaries);
+        SbMediaPrimaryIdToColorStandard(effective_color_metadata->primaries);
     jint color_transfer =
-        SbMediaTransferIdToColorTransfer(color_metadata->transfer);
-    jint color_range = SbMediaRangeIdToColorRange(color_metadata->range);
+        SbMediaTransferIdToColorTransfer(effective_color_metadata->transfer);
+    jint color_range =
+        SbMediaRangeIdToColorRange(effective_color_metadata->range);
 
     if (color_standard != COLOR_VALUE_UNKNOWN &&
         color_transfer != COLOR_VALUE_UNKNOWN &&
         color_range != COLOR_VALUE_UNKNOWN) {
-      const auto& mastering_metadata = color_metadata->mastering_metadata;
+      const auto& mastering_metadata =
+          effective_color_metadata->mastering_metadata;
       j_color_info.Reset(Java_ColorInfo_Constructor(
           env, color_range, color_standard, color_transfer,
           mastering_metadata.primary_r_chromaticity_x,
@@ -194,7 +213,7 @@ MediaCodecBridge::CreateVideoMediaCodec(
           mastering_metadata.white_point_chromaticity_x,
           mastering_metadata.white_point_chromaticity_y,
           mastering_metadata.luminance_max, mastering_metadata.luminance_min,
-          color_metadata->max_cll, color_metadata->max_fall));
+          effective_color_metadata->max_cll, effective_color_metadata->max_fall));
     }
   }
 
