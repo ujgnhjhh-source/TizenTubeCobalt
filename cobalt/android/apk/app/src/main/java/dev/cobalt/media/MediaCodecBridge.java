@@ -423,48 +423,59 @@ class MediaCodecBridge {
       CreateMediaCodecBridgeResult outCreateMediaCodecBridgeResult) {
     MediaCodec mediaCodec = null;
     outCreateMediaCodecBridgeResult.mMediaCodecBridge = null;
+    String decoderContext =
+        String.format(
+            Locale.US,
+            "mime=%s, decoder=%s, sizeHint=%dx%d, fps=%d, maxSize=%dx%d, secure=%s, tunnel=%s",
+            mime,
+            decoderName,
+            widthHint,
+            heightHint,
+            fps,
+            maxWidth,
+            maxHeight,
+            crypto != null,
+            tunnelModeAudioSessionId != TunnelModeAudioSessionId.NONE);
 
     if (decoderName.equals("")) {
-      String message = "Invalid decoder name.";
+      String message = "Invalid decoder name: " + decoderContext;
       Log.e(TAG, message);
       outCreateMediaCodecBridgeResult.mErrorMessage = message;
       return;
     }
 
     try {
-      Log.i(TAG, "Creating \"%s\" decoder.", decoderName);
+      Log.i(TAG, "Creating MediaCodec decoder: %s", decoderContext);
       mediaCodec = MediaCodec.createByCodecName(decoderName);
     } catch (Exception e) {
       String message =
-          String.format(
-              Locale.US,
-              "Failed to create MediaCodec: %s, mustSupportSecure: %s," + " DecoderName: %s",
-              mime,
-              crypto != null,
-              decoderName);
-      message += ", exception: " + e.toString();
+          "Failed to create MediaCodec (" + decoderContext + "), exception: " + e.toString();
       Log.e(TAG, message);
       outCreateMediaCodecBridgeResult.mErrorMessage = message;
       return;
     }
     if (mediaCodec == null) {
-      outCreateMediaCodecBridgeResult.mErrorMessage = "mediaCodec is null";
+      outCreateMediaCodecBridgeResult.mErrorMessage =
+          "MediaCodec is null (" + decoderContext + ")";
       return;
     }
 
     MediaCodecInfo codecInfo = mediaCodec.getCodecInfo();
     if (codecInfo == null) {
-      outCreateMediaCodecBridgeResult.mErrorMessage = "codecInfo is null";
+      outCreateMediaCodecBridgeResult.mErrorMessage =
+          "CodecInfo is null (" + decoderContext + ")";
       return;
     }
     CodecCapabilities codecCapabilities = codecInfo.getCapabilitiesForType(mime);
     if (codecCapabilities == null) {
-      outCreateMediaCodecBridgeResult.mErrorMessage = "codecCapabilities is null";
+      outCreateMediaCodecBridgeResult.mErrorMessage =
+          "CodecCapabilities is null (" + decoderContext + ")";
       return;
     }
     VideoCapabilities videoCapabilities = codecCapabilities.getVideoCapabilities();
     if (videoCapabilities == null) {
-      outCreateMediaCodecBridgeResult.mErrorMessage = "videoCapabilities is null";
+      outCreateMediaCodecBridgeResult.mErrorMessage =
+          "VideoCapabilities is null (" + decoderContext + ")";
       return;
     }
 
@@ -615,13 +626,21 @@ class MediaCodecBridge {
     }
     if (!bridge.configureVideo(
         mediaFormat, surface, crypto, 0, maxWidth, maxHeight, outCreateMediaCodecBridgeResult)) {
-      Log.e(TAG, "Failed to configure video codec.");
+      String message = outCreateMediaCodecBridgeResult.mErrorMessage;
+      outCreateMediaCodecBridgeResult.mErrorMessage =
+          (message == null ? "Failed to configure video codec." : message)
+              + " (" + decoderContext + ")";
+      Log.e(TAG, "Failed to configure video codec: %s", decoderContext);
       bridge.release();
       // outCreateMediaCodecBridgeResult.mErrorMessage is set inside configureVideo() on error.
       return;
     }
     if (!bridge.start(outCreateMediaCodecBridgeResult)) {
-      Log.e(TAG, "Failed to start video codec.");
+      String message = outCreateMediaCodecBridgeResult.mErrorMessage;
+      outCreateMediaCodecBridgeResult.mErrorMessage =
+          (message == null ? "Failed to start video codec." : message)
+              + " (" + decoderContext + ")";
+      Log.e(TAG, "Failed to start video codec: %s", decoderContext);
       bridge.release();
       // outCreateMediaCodecBridgeResult.mErrorMessage is set inside start() on error.
       return;
