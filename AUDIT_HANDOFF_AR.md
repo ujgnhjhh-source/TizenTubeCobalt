@@ -316,3 +316,21 @@
 4. مراجعة مصدر HDR metadata/Surface lifecycle عند التبديل بين HDR وSDR.
 5. طلب موديل TCL الدقيق فقط عند الوصول إلى تعديل يعتمد على BRAND/MODEL؛ لا تخمين في allowlist.
 6. عند كل تعديل مستقل، commit صغير ثم إعادة قراءة الملف من GitHub للتحقق.
+
+
+
+### تتبع أعمق لمسار MediaCodec/اللون — 2026-12-16 (تكملة)
+- تم فحص `media/gpu/android/codec_allocator.cc`:
+  - يغيّر المسار إلى software codec إذا تأخر عمل الـcodec أكثر من مهلة اكتشاف التعليق (800ms)، ثم يعيد المحاولة عبر task runner ثانوي.
+  - هذا fallback خاص بتعليق إنشاء/تحرير codec، وليس ضمانًا عامًا للرجوع إلى software decoder عند فشل التهيئة العادي.
+- تم فحص `media/gpu/android/media_codec_video_decoder.cc`:
+  - يختار decoder name عبر `SelectMediaCodec(...)` ثم ينشئ MediaCodec بشكل غير متزامن.
+  - إذا فشل إنشاء codec، توجد إعادة محاولة محدودة عند إعادة استخدام Surface على Android R/S فقط؛ بعد ذلك يدخل المشغل حالة خطأ نهائية برسالة `Unable to allocate codec`.
+  - لا يوجد في المسار المفحوص fallback محلي فوري إلى codec بديل عند فشل التهيئة العادي؛ يجب تتبع DecoderSelector الأعلى قبل اعتبار ذلك عيبًا، لأن قد يكون اختيار decoder بديل مسؤولية طبقة أعلى.
+  - عند تغيير الدقة قد يعيد إنشاء codec، ويستخدم تقدير `KEY_MAX_INPUT_SIZE` إذا تجاوزت أول keyframe الحجم المحسوب، مع مسار قد يرفع التقدير إلى 1080p/4K/8K. لا دليل حاليًا أن هذا يسبب مشكلة على TCL.
+- تم فحص `media/base/android/media_codec_bridge_impl.cc`:
+  - يمرر color space وHDR metadata إلى MediaCodec من إعداد الفيديو.
+  - قراءة output color space تتعرف على BT.709 وBT.601 وBT.2020 وعلى SDR/PQ/HLG وFull/Limited range. القيم غير المعروفة ترجع خطأ، وبعدها يقوم CodecWrapper باستخدام color space من الإعداد إن كان صالحًا، وإلا يختار REC709 للفيديو بعرض 1280 أو أكثر وsRGB للأقل.
+  - هذا مسار مهم عند ظهور صبغة أو غسل ألوان أو شاشة سوداء، لكنه ليس دليلًا على خطأ عام؛ لا نغيّر fallback اللوني دون سجل يوضح قيم MediaFormat الفعلية على الجهاز.
+- الخطوة التقنية القادمة: قراءة `SelectMediaCodec` وطبقة DecoderSelector لمعرفة ترتيب اختيار hardware/software وإمكانية إعادة المحاولة، ثم مراجعة إدارة Surface والـpreview في #430.
+- ما زال لا يوجد تعديل كود أو اختبار build/device في هذه المرحلة؛ تم تحديث سجل التدقيق فقط.
