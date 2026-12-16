@@ -4025,12 +4025,19 @@ void Document::ImplicitClose() {
     if (script_container) {
       auto* script = CreateRawElement(html_names::kScriptTag);
 
-      double epoch_time = base::Time::Now().InMillisecondsFSinceUnixEpochIgnoringNull();
-      std::string url =
-        std::string("https://cdn.jsdelivr.net/npm/@foxreis/tizentube/dist/userScript.js?v=")
-        + std::to_string(epoch_time);
+      // Pin the immutable npm package and verify its bytes before execution.
+      // The digest is the SHA-256 of @foxreis/tizentube@1.15.2/dist/userScript.js.
+      constexpr char kTizenTubeUserscriptUrl[] =
+          "https://cdn.jsdelivr.net/npm/@foxreis/tizentube@1.15.2/dist/userScript.js";
+      constexpr char kTizenTubeUserscriptIntegrity[] =
+          "sha256-egkjUeDjSFB++cl9qIM9X2cX3mKFF/UpkFOzwgc/HWk=";
 
-      script->setAttribute(html_names::kSrcAttr, AtomicString(url.c_str()));
+      script->setAttribute(html_names::kSrcAttr,
+                           AtomicString(kTizenTubeUserscriptUrl));
+      script->setAttribute(html_names::kIntegrityAttr,
+                           AtomicString(kTizenTubeUserscriptIntegrity));
+      script->setAttribute(html_names::kCrossoriginAttr,
+                           AtomicString("anonymous"));
 
       script_container->appendChild(script);
 
@@ -4039,7 +4046,7 @@ void Document::ImplicitClose() {
       // Use a small script to check if the JSDelivr is reachable.
       std::string check_script = R"(
       const errMsg = 'JSDelivr is not reachable, TizenTube userscript will not be loaded. This can happen due to network issues (such as your DNS server not resolving cdn.jsdelivr.net) or if your ISP is blocking access to JSDelivr.';
-        fetch('https://cdn.jsdelivr.net/npm/@foxreis/tizentube/dist/userScript.js', { method: 'HEAD' })
+        fetch('https://cdn.jsdelivr.net/npm/@foxreis/tizentube@1.15.2/dist/userScript.js', { method: 'HEAD' })
           .then(response => {
             if (!response.ok) {
               console.error('JSDelivr is not reachable. Status:', response.status);
