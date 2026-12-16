@@ -49,6 +49,8 @@ class H5vccTizentubeImpl
   void SetUserAgent(const std::string& user_agent) override;
 
  private:
+  bool IsTrustedTizenTubeFrame() const;
+
   H5vccTizentubeImpl(content::RenderFrameHost& render_frame_host,
                      mojo::PendingReceiver<mojom::H5vccTizentube> receiver);
 };
