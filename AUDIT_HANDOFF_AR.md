@@ -896,3 +896,28 @@
 - جرى فحص MediaCodecUtil.java وmedia_capabilities_cache.cc وmedia_capabilities_cache.h وmedia_codec.cc.
 - لم يتم تعديل كود Cobalt، ولم يتم build أو اختبار جهاز.
 - الخطوة التالية: تتبع InitializeCodec / FindVideoDecoder ونتيجة فشل إنشاء decoder، وتحديد هل يوجد fallback إلى decoder آخر عند عدم دعم resolution/profile. بعد ذلك فقط نقرر هل نحتاج اختبارًا أو patch صغيرًا.
+
+
+## تتبع فشل إنشاء decoder وإعادة المحاولة — 2026-12-16
+
+### نتيجة التتبع
+- MediaCodecVideoDecoder::InitializeCodec() يمرر codec ومعلومات stream إلى MediaCodecDecoder::CreateForVideo().
+- MediaCodecDecoder ينشئ MediaCodecBridge واحدًا عبر MediaCodec::Factory::CreateVideoMediaCodec(). إذا لم يرجع bridge صالحًا، يعيد الخطأ مباشرة؛ لم يظهر في المسار الذي تمت مراجعته loop يجرب أسماء decoders بديلة.
+- DefaultMediaCodecFactory::CreateVideoMediaCodec() يطلب اسم decoder واحدًا من MediaCapabilitiesCache::FindVideoDecoder().
+- إذا كان NDK MediaCodec مفعّلًا وفشل إنشاؤه، ينتقل المسار إلى Java MediaCodec باستخدام اسم decoder نفسه؛ هذا fallback بين تنفيذَي NDK وJava، وليس تجربة decoder آخر.
+- إذا فشل إنشاء Java MediaCodec، ترجع Failure. MediaCodecVideoDecoder يرفع الخطأ إلى الطبقة الأعلى؛ لا يوجد في هذا المسار المحلي إعادة اختيار تلقائية لاسم decoder آخر.
+- MediaCodecVideoDecoder::WriteInputBuffers() يتحقق من تجاوز max_video_size ويرفع kSbPlayerErrorCapabilityChanged، كما يعيد إنشاء codec عند تغير التكوين بعد flush أو تغير metadata. هذا ليس fallback لاختيار decoder بديل.
+- ملاحظة مهمة: FindVideoDecoder في هذا المسار لا يمرر frame_size/FPS إلى overload المفصل عند اختيار الاسم الأول، لكن InitializeCodec يمرر frame_size_hint وfps إلى إنشاء MediaCodec. capabilities التي يعلنها framework قد تكون نطاقية، بينما فشل إنشاء MediaCodec الفعلي سيظهر لاحقًا.
+
+### هل هذا عيب يستحق patch الآن؟
+- هذا يحدد سلوكًا محتملًا: إذا كان أول decoder في ترتيب Android لا يعمل فعليًا مع الإعداد المحدد رغم إعلان capabilities، لا يظهر fallback محلي لتجربة decoder تالٍ.
+- لكنه ليس إثباتًا أن هذا هو سبب التقطيع أو فشل التشغيل على TCL. قد يكون اختيار decoder الأول هو الصحيح غالبًا، وقد تتولى طبقة أعلى اختيار codec/format مختلف بعد error.
+- لا نضيف حلقة fallback تخمينية الآن: يجب أن تراعي secure/tunnel/HDR/software constraints، وتفادي إعادة المحاولة اللانهائية، وإدارة surface/MediaCodec resources، وألا تخفض جودة DRM.
+- نحتاج أولًا معرفة model/build الفعلي للتلفزيون وسجل خطأ واضح يبين اسم decoder المختار، MIME، resolution/FPS، وسبب فشل MediaCodec.configure/create.
+
+### حالة العمل
+- تم فحص media_codec_video_decoder.cc وmedia_codec_decoder.cc وmedia_codec_bridge.cc وmedia_codec.cc وmedia_capabilities_cache.cc/.h.
+- لم يتم تعديل كود التطبيق أو إعدادات decoder.
+- لا build ولا اختبار على جهاز TCL.
+- هذه نقطة تدقيق محفوظة وليست إصلاحًا منفذًا.
+- الخطوة التالية: مراجعة Java MediaCodecBridgeBuilder/MediaCodecBridge لإنشاء codec ورسائل configure/start، ثم تحديد أفضل موضع لإضافة telemetry تشخيصية غير مؤثرة قبل التفكير في fallback.
