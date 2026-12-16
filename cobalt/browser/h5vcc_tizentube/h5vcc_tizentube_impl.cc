@@ -50,6 +50,7 @@ H5vccTizentubeImpl::H5vccTizentubeImpl(
 bool H5vccTizentubeImpl::IsTrustedTizenTubeFrame() const {
   const GURL& url = render_frame_host().GetLastCommittedURL();
   return render_frame_host().IsInPrimaryMainFrame() && url.SchemeIs("https") &&
+         url.EffectiveIntPort() == 443 &&
          (url.host() == "www.youtube.com" || url.host() == "youtube.com");
 }
 
