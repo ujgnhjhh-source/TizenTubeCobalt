@@ -395,3 +395,36 @@
 
 #### المطلوب لتحديد Flow TV بدقة
 - إذا كان المستخدم يقصد تطبيقًا آخر غير `ilav.dev/flowtv`، يرسل رابط GitHub أو صفحة التطبيق؛ لا يمكن نقل كود تشغيل من اسم غير محدد.
+
+
+## متابعة إتاحة تشخيص الوسائط — 2026-12-16 (نقطة حفظ جديدة)
+
+### رأس الفرع الذي تم التحقق منه
+- الفرع: `fix/bug-audit-baseline`.
+- الرأس قبل هذا التحديث: `b199d656e4e189ef896128bc2250f096d1a04d5b`، ورسالة الالتزام: `docs: trace media diagnostics wiring`.
+- الأب: `9c1ae2e8d1aceb7d270249af2560416ef1afb0b0`.
+- تم التحقق من رأس الفرع مباشرة من GitHub API؛ لا تعتمد على SHA أقدم مذكور في أقسام هذا الملف.
+
+### نتائج إضافية مؤكدة من المصدر
+1. `content/browser/browser_main_loop.cc` يستدعي `RegisterContentWebUIConfigs()` أثناء تهيئة المتصفح دون شرط Android أو Cobalt حول هذا الاستدعاء.
+2. `content/browser/webui/content_web_ui_configs.cc` يسجل `MediaInternalsUIConfig` في `WebUIConfigMap`، دون شرط منصة حول تسجيله.
+3. `content/browser/media/media_internals_ui.h` يعرّف المضيف `chrome://media-internals` عبر `kChromeUIMediaInternalsHost`، و`media_internals_ui.cc` ينشئ مصدر WebUI والموارد ويسجل `MediaInternalsMessageHandler`.
+4. `content/browser/BUILD.gn` يدرج ملفات MediaInternals وملفات `content_web_ui_configs` ضمن مصادر الهدف.
+5. `content/browser/resources/media/BUILD.gn` يعرّف موارد صفحة Media Internals (HTML/CSS/JS) في هدف WebUI.
+
+### ما يعنيه ذلك وما لا يعنيه
+- ثبت أن مسار تسجيل صفحة Media Internals ومواردها موجود في طبقة Content ويُسجّل عند بدء المتصفح؛ لم تعد فرضية أن الملفات موجودة فقط دون تسجيل هي التفسير المرجح.
+- لم يثبت بعد أن تطبيق Cobalt النهائي على TCL يسمح بالتنقل إلى `chrome://media-internals` أو يعرض الصفحة للمستخدم؛ هذا يتطلب تتبع سياسة التنقل/تهيئة المتصفح النهائية أو اختبارًا لاحقًا، والاختبار مؤجل حسب طلب المستخدم.
+- لا نضيف صفحة تشخيص جديدة ولا نغيّر المشغل قبل استنفاد مسار MediaLog/MediaInternals الموجود.
+- لا نعتبر التشخيص على الجهاز متاحًا للمستخدم حاليًا، ولا نطلب منه الاعتماد عليه قبل إثبات ذلك.
+
+### الخطوة التالية الدقيقة
+1. تتبع كيف يمرر تطبيق Cobalt Android/Starboard روابط `chrome://` إلى WebUIConfigMap، وهل توجد قائمة سماح/حظر خاصة بالتنقل الداخلي.
+2. افحص ما إذا كان بناء Cobalt النهائي يتضمن موارد Media Internals المولدة من `content/browser/resources/media/BUILD.gn` في هدف الموارد الفعلي.
+3. إذا ثبتت الإتاحة، استخدم الصفحة الموجودة لاستخراج Pipeline/MediaLog بدل بناء واجهة ثانية.
+4. بعد ذلك ارجع إلى مسار اختيار الصيغ وDecoderSelector ثم lifecycle للـSurface/preview في بلاغ #430، مع إبقاء تغييرات الأداء محدودة ومدعومة بدليل.
+
+### حالة التنفيذ
+- هذه متابعة تدقيق وتوثيق فقط؛ لم يتغير كود التشغيل أو إعدادات codec/HDR/audio.
+- لم يتم تشغيل build أو اختبارات أو اختبار TCL، التزامًا بطلب المستخدم.
+- نقطة الاستكمال: رأس الفرع الجديد الناتج عن هذا التحديث، ثم الخطوة التالية أعلاه.
