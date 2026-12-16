@@ -918,7 +918,8 @@ bool ContentSecurityPolicy::AllowFromSource(
       request_host == "sponsor.ajay.app" ||
       request_host == "dearrow-thumb.ajay.app" ||
       request_host == "tizentube.app";
-  const bool is_tizentube_script_host = request_host == "cdn.jsdelivr.net";
+  const bool is_tizentube_script_host =
+      request_host == "cdn.jsdelivr.net" || request_host == "unpkg.com";
   const bool is_dearrow_image_host = request_host == "dearrow-thumb.ajay.app";
   // These hosts are required only over their normal HTTPS endpoints. Do not
   // let a matching hostname bypass CSP for HTTP or non-standard ports.
