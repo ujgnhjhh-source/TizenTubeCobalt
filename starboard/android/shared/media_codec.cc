@@ -137,7 +137,8 @@ DefaultMediaCodecFactory::CreateVideoMediaCodec(
                      mime, ToString(!!j_media_crypto).data()));
   }
 
-  if (CanUseNdkMediaCodec(platform_options, j_media_crypto, codec_color_metadata)) {
+  if (CanUseNdkMediaCodec(platform_options, j_media_crypto,
+                           codec_color_metadata)) {
     auto ndk_bridge = NdkMediaCodec::Create(
         video_codec, decoder_name, frame_size_hint, fps, max_frame_size,
         handler, j_surface, j_media_crypto, codec_color_metadata,
@@ -154,7 +155,8 @@ DefaultMediaCodecFactory::CreateVideoMediaCodec(
 
   auto jni_result = MediaCodecBridge::CreateVideoMediaCodec(
       video_codec, decoder_name, mime, frame_size_hint, fps, max_frame_size,
-      handler, j_surface, j_media_crypto, codec_color_metadata, platform_options);
+      handler, j_surface, j_media_crypto, codec_color_metadata,
+      platform_options);
   if (jni_result) {
     return std::move(jni_result.value());
   }
