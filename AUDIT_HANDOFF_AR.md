@@ -577,3 +577,13 @@
 - لا تُنشر نسخة Release قبل توفير keystore الخاص، وإجراء build واختبار التحديث على جهاز.
 - الخطوة التالية: تدقيق/اختبار compile لهذه التغييرات، إضافة اختبارات للـURL parser/metadata/digest وDIAL one-shot CORS، ثم إكمال CSP scheme/port restriction وبلاغ userscript pinning #374.
 
+
+
+### Userscript supply-chain pinning — تنفيذ 2026-12-16
+- الملف: `third_party/blink/renderer/core/dom/document.cc`.
+- استبدل رابط jsDelivr غير المثبت `@foxreis/tizentube/dist/userScript.js?v=<epoch>` برابط إصدار npm ثابت `@foxreis/tizentube@1.15.2/dist/userScript.js`.
+- أضيف SRI `sha256-egkjUeDjSFB++cl9qIM9X2cX3mKFF/UpkFOzwgc/HWk=` مع `crossorigin=anonymous`، فيرفض المتصفح تنفيذ أي bytes لا تطابق SHA-256 المثبت في APK.
+- تم تثبيت فحص HEAD على الرابط نفسه بدل package alias المتغير.
+- الإصدار 1.15.2 مؤكد من `reisxd/TizenTube/package.json`. قيمة SHA-256 مأخوذة من تحليل البلاغ #374 للملف الحالي (hex: `7a092351e0e348507ef9c97da8833d5f6717de628517f5299053b3c2073f1d69`) وحُولت إلى صيغة SRI Base64.
+- التزام التعديل: `80193215849af045ef6408cd272f5395c16d35c6`.
+- لم يتمكن هذا التدقيق من تنزيل CDN مباشرةً للتحقق المستقل من البايتات؛ لذلك يجب تأكيد hash من مصدر مستقل قبل release. إذا تغيرت نسخة npm مستقبلًا، لا تحدث الرابط وحده: يجب تحديث الإصدار والـdigest معًا في APK.
