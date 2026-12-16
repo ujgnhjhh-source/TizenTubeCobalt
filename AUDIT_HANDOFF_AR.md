@@ -449,3 +449,37 @@
 - لذلك تسجيل `MediaInternalsUIConfig` عبر `RegisterContentWebUIConfigs()` مرتبط فعلًا بمسار إنشاء WebUI، وليس مجرد إدخال في map غير مستخدم.
 - ما زال حاجز HTTPS في `CobaltSecureNavigationThrottle` هو العائق البرمجي الظاهر في Release أمام فتح `chrome://media-internals`; لا يوجد في هذا التدقيق دليل على أن الصفحة غير مسجلة أو أن مصنع WebUI غير موجود.
 - لا تغيير كود: هذه نتيجة تتبع معماري فقط، ويظل أي استثناء تنقل قرارًا أمنيًا مستقلًا.
+
+
+## تتبع اختيار Decoder والـfallback الفعلي — 2026-12-16
+
+### النتائج المؤكدة
+1. `media/gpu/android/media_codec_video_decoder.cc::SelectMediaCodec`:
+   - يطابق codec/profile/level/coded-size ومتطلبات secure.
+   - يفضّل hardware decoder، ويحتفظ باسم software decoder كخيار لاحق وفق شروط واضحة.
+   - اختيار الاسم وحده لا يثبت أن codec سيُنشأ بنجاح على الجهاز.
+2. `MediaCodecVideoDecoder::Initialize()` ينجز التهيئة المنطقية ويرجع `kOk` قبل إنشاء MediaCodec فعليًا؛ إنشاء codec يحدث لاحقًا عند أول Decode عبر `StartLazyInit()` و`CreateCodec()`.
+3. إذا فشل إنشاء MediaCodec بعد ذلك، يدخل decoder حالة خطأ نهائية ويعيد فشل Decode؛ لا يعيد `CodecAllocator::OnCodecCreated()` المحاولة عند الفشل الفوري. مسار `CodecAllocator` الذي يفرض software decoder مرتبط باكتشاف تعليق task runner بعد 800ms، وليس fallback عامًا لكل فشل إنشاء.
+4. لم يكن هذا وحده كافيًا للحكم بأن fallback مفقود: `media/filters/decoder_stream.cc` يعالج خطأ decode قبل إنتاج أول frame عبر `ResumeDecoderSelection()`، ويطلب من `DecoderSelector` تجربة decoder التالي المتبقي في القائمة.
+5. الميزة `kFallbackAfterDecodeError` معرفة في `media/base/media_switches.cc` على أنها `FEATURE_ENABLED_BY_DEFAULT`. عند فشل أول decode قبل إخراج frame، تُلغى callbacks المعلقة ويعاد اختيار decoder. هذا يغطي فشل إنشاء MediaCodec المتأخر إذا وصل كخطأ Decode قبل أول frame.
+6. بعد أن ينتج decoder frame واحدًا، لا ينطبق شرط `!decoder_produced_a_frame_`؛ عند خطأ لاحق يدخل المسار العادي لحالة الخطأ ولا يعيد اختيار decoder تلقائيًا. هذه سياسة مختلفة عن فشل أول frame، وليست دليلًا وحدها على خلل.
+
+### الاستنتاج
+- توجد بالفعل طبقة fallback على مستوى DecoderStream بعد فشل أول decode، بالإضافة إلى fallback عند فشل Initialize المباشر؛ لذلك لا نضيف fallback مكررًا داخل MediaCodecVideoDecoder الآن.
+- لا نغيّر أولوية hardware/software ولا نفرض AV1/VP9 أو software decoding.
+- نقطة تستحق المراقبة لاحقًا على TCL: فشل decoder بعد بدء عرض frames، أو خطأ surface/codec أثناء الانتقال بين المقاطع؛ لا يوجد سجل جهاز يثبت حدوثه حاليًا.
+
+### ملفات جرى تتبعها في هذه الجولة
+- `media/gpu/android/media_codec_video_decoder.cc`
+- `media/gpu/android/codec_allocator.cc`
+- `media/base/android/media_codec_bridge_impl.cc`
+- `media/base/android/media_codec_util.cc`
+- `media/base/android/java/src/org/chromium/media/MediaCodecUtil.java`
+- `media/filters/decoder_selector.cc`
+- `media/filters/decoder_stream.cc`
+- `media/filters/decoder_stream_traits.cc`
+- `media/base/media_switches.cc`
+
+### الحالة
+- لا تغيير في كود التشغيل؛ هذا تدقيق لسلسلة fallback الموجودة لتجنب إضافة حل مكرر أو ضار.
+- لا build أو tests أو اختبار TCL حتى اكتمال مرحلة التعديلات وفق طلب المستخدم.
