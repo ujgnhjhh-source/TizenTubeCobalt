@@ -685,3 +685,12 @@
 - Commits: `6e48e163ee3e317134d1542db019e464bd0c700c` (declaration)، `f495a2c6fb4edcf9b4befe949d2393ee32549188` (implementation)، `f6a961175ea9bc18f57d80aaf682090e19639c50` (unit tests)، `3f33c76d85515d2bf13ed50b33df81254847ef60` (bridge integration).
 - أُعيد جلب الملفات الخمسة من GitHub بعد التعديلات. فحص نصي لطول الأسطر الجديدة لا يظهر أسطرًا زائدة في helper/header/test؛ لا يغني ذلك عن clang-format أو build.
 - ما زال تشغيل target `//starboard/android/shared:starboard_platform_tests` مطلوبًا، ولم يتم تشغيله في هذه الجلسة لعدم وجود بيئة build محلية متصلة بهذا المستودع.
+
+
+### تدقيق اختيار جودة YouTube وبلاغ 480p — 2026-12-16
+- فُحص المصدر الأصلي المرتبط بالـuserscript في `reisxd/TizenTube` (فرع main): `mods/features/preferredVideoQuality.js`, `mods/config.js`, `mods/userScript.js`.
+- ميزة الجودة تعتمد على `getAvailableQualityData()` ثم `setPlaybackQualityRange(quality, quality)`، وتُطبّق عند انتقال حالة المشغل إلى التشغيل، أو عند تغيير إعداد الجودة.
+- إذا لم تتوفر قائمة الجودات لحظة التطبيق، ترجع الدالة `highres`؛ وإذا لم تجد تطابقًا دقيقًا، ترجع أيضًا `highres`. لذلك لا يوجد في الكود الحالي retry مخصص عندما تكون بيانات الجودات غير جاهزة، لكن هذا وحده لا يثبت أنه سبب بلاغ 480p.
+- `videoPreferredCodec: 'any'` موجود في `mods/config.js` كقيمة افتراضية، لكن بحث المصدر عن المفتاح في `reisxd/TizenTube` أظهر أن ظهوره الوحيد هو تعريفه في config، ولم يظهر استخدام فعلي له في كود main المفحوص. لذلك لا نغيّر codec من خلال هذا المفتاح أو نخترع إعدادًا غير موصول.
+- لم ننسخ userscript إلى fork أو نغيّر مصدره في هذه الجولة؛ فهو محمّل من حزمة npm المثبتة، وأي تعديل عليه يحتاج قرارًا منفصلًا لتضمين نسخة مخصصة/موقعة وتحديث SRI وتوافق updater.
+- القرار: لا نطبّق patch على جودة YouTube الآن دون إعادة إنتاج على TCL أو سجل يثبت توقيت `getAvailableQualityData()` ونتيجة `setPlaybackQualityRange()`. تبقى حالة 480p مفتوحة مع مسار اختبار محدد بدل تغيير غير مثبت.
