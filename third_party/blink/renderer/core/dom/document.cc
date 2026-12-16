@@ -465,18 +465,24 @@ bool DefaultFaviconAllowedByCSP(const Document* document, const IconURL& icon) {
 
 constexpr char kTizenTubeUserscriptFallbackUrl[] =
     "https://unpkg.com/@foxreis/tizentube@1.15.2/dist/userScript.js";
+constexpr char kTizenTubeUserscriptIntegrity[] =
+    "sha256-egkjUeDjSFB++cl9qIM9X2cX3mKFF/UpkFOzwgc/HWk=";
 
 class TizenTubeUserscriptFallbackListener final : public NativeEventListener {
  public:
-  explicit TizenTubeUserscriptFallbackListener(HTMLScriptElement* script)
-      : script_(script) {}
+  TizenTubeUserscriptFallbackListener(HTMLScriptElement* script,
+                                     Element* script_container,
+                                     bool is_fallback_script)
+      : script_(script),
+        script_container_(script_container),
+        is_fallback_script_(is_fallback_script) {}
 
   void Invoke(ExecutionContext*, Event*) override {
     if (!script_)
       return;
 
-    if (fallback_attempted_) {
-      script_->removeEventListener(event_type_names::kError, this, false);
+    script_->removeEventListener(event_type_names::kError, this, false);
+    if (is_fallback_script_) {
       script_->GetDocument().AddConsoleMessage(
           MakeGarbageCollected<ConsoleMessage>(
               ConsoleMessage::Source::kJavaScript,
@@ -485,19 +491,36 @@ class TizenTubeUserscriptFallbackListener final : public NativeEventListener {
       return;
     }
 
-    fallback_attempted_ = true;
-    script_->setAttribute(html_names::kSrcAttr,
-                          AtomicString(kTizenTubeUserscriptFallbackUrl));
+    // A script element is already-started after its first preparation. Changing
+    // its src after an error will not reliably start a second fetch, so create
+    // a fresh element for the fallback request instead.
+    auto* fallback_script = To<HTMLScriptElement>(
+        script_->GetDocument().CreateRawElement(html_names::kScriptTag));
+    fallback_script->setAttribute(
+        html_names::kSrcAttr, AtomicString(kTizenTubeUserscriptFallbackUrl));
+    fallback_script->setAttribute(
+        html_names::kIntegrityAttr, AtomicString(kTizenTubeUserscriptIntegrity));
+    fallback_script->setAttribute(html_names::kCrossoriginAttr,
+                                  AtomicString("anonymous"));
+    fallback_script->addEventListener(
+        event_type_names::kError,
+        MakeGarbageCollected<TizenTubeUserscriptFallbackListener>(
+            fallback_script, script_container_.Get(),
+            /*is_fallback_script=*/true),
+        false);
+    script_container_->appendChild(fallback_script);
   }
 
   void Trace(Visitor* visitor) const override {
     visitor->Trace(script_);
+    visitor->Trace(script_container_);
     NativeEventListener::Trace(visitor);
   }
 
  private:
   Member<HTMLScriptElement> script_;
-  bool fallback_attempted_ = false;
+  Member<Element> script_container_;
+  bool is_fallback_script_;
 };
 
 // The sampling rate for UKM.
@@ -4066,9 +4089,6 @@ void Document::ImplicitClose() {
       // The digest is the SHA-256 of @foxreis/tizentube@1.15.2/dist/userScript.js.
       constexpr char kTizenTubeUserscriptUrl[] =
           "https://cdn.jsdelivr.net/npm/@foxreis/tizentube@1.15.2/dist/userScript.js";
-      constexpr char kTizenTubeUserscriptIntegrity[] =
-          "sha256-egkjUeDjSFB++cl9qIM9X2cX3mKFF/UpkFOzwgc/HWk=";
-
       script->setAttribute(html_names::kSrcAttr,
                            AtomicString(kTizenTubeUserscriptUrl));
       script->setAttribute(html_names::kIntegrityAttr,
@@ -4077,11 +4097,12 @@ void Document::ImplicitClose() {
                            AtomicString("anonymous"));
 
       // Use a native listener instead of an inline onerror attribute, which
-      // may be blocked by YouTube's script-src-attr policy. The listener retries
-      // exactly once; the same SRI value protects both CDN responses.
+      // may be blocked by YouTube's script-src-attr policy. A fresh script
+      // element is created for the fallback because the first is already-started.
       script->addEventListener(
           event_type_names::kError,
-          MakeGarbageCollected<TizenTubeUserscriptFallbackListener>(script),
+          MakeGarbageCollected<TizenTubeUserscriptFallbackListener>(
+              script, script_container, /*is_fallback_script=*/false),
           false);
 
       script_container->appendChild(script);
