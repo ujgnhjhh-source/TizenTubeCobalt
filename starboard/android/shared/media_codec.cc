@@ -119,15 +119,13 @@ DefaultMediaCodecFactory::CreateVideoMediaCodec(
           mime, must_support_secure, must_support_hdr,
           platform_options.require_software_codec, must_support_tunnel_mode,
           frame_size_hint, /*bitrate=*/0, fps);
-  if (decoder_name.empty() && color_metadata) {
-    decoder_name = MediaCapabilitiesCache::GetInstance()->FindVideoDecoder(
-        mime, must_support_secure, /*must_support_hdr=*/false,
-        platform_options.require_software_codec, must_support_tunnel_mode,
-        frame_size_hint, /*bitrate=*/0, fps);
-  }
+  // A failed HDR lookup must not fall back to an SDR-only decoder. Likewise,
+  // falling back from software to hardware must preserve the stream's HDR
+  // requirement; otherwise PQ/HLG content can be sent to an incompatible
+  // decoder and produce a black or incorrectly colored picture.
   if (decoder_name.empty() && platform_options.require_software_codec) {
     decoder_name = MediaCapabilitiesCache::GetInstance()->FindVideoDecoder(
-        mime, must_support_secure, /*must_support_hdr=*/false,
+        mime, must_support_secure, must_support_hdr,
         /*require_software_codec=*/false, must_support_tunnel_mode,
         frame_size_hint, /*bitrate=*/0, fps);
   }
