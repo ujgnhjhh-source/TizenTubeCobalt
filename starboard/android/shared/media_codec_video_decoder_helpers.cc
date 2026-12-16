@@ -132,6 +132,29 @@ bool IsIdentity(const SbMediaColorMetadata& color_metadata) {
          Equal(color_metadata.mastering_metadata, kEmptyMasteringMetadata);
 }
 
+std::optional<SbMediaColorMetadata> GetColorMetadataForMediaCodec(
+    SbMediaVideoCodec video_codec,
+    const Size& frame_size,
+    const SbMediaColorMetadata* color_metadata) {
+  if (color_metadata) {
+    return *color_metadata;
+  }
+
+  if (video_codec != kSbMediaVideoCodecVp9 || frame_size.width < 1920 ||
+      frame_size.height < 1080) {
+    return std::nullopt;
+  }
+
+  // Some Android VP9 decoders misinterpret high-resolution SDR when the
+  // stream uses the default BT.709 limited-range color metadata and the
+  // platform omits that identity metadata from MediaFormat.
+  SbMediaColorMetadata default_vp9_sdr_color_metadata = {};
+  default_vp9_sdr_color_metadata.primaries = kSbMediaPrimaryIdBt709;
+  default_vp9_sdr_color_metadata.transfer = kSbMediaTransferIdBt709;
+  default_vp9_sdr_color_metadata.range = kSbMediaRangeIdLimited;
+  return default_vp9_sdr_color_metadata;
+}
+
 DecodeTargetGeometry GetDecodeTargetGeometryFromMatrix(
     const std::array<float, 16>& matrix4x4,
     const Size& display_size) {
