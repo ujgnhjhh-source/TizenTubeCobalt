@@ -42,6 +42,14 @@ bool Equal(const SbMediaMasteringMetadata& lhs,
 
 bool IsIdentity(const SbMediaColorMetadata& color_metadata);
 
+// Returns the supplied color metadata, or an explicit BT.709 SDR default for
+// high-resolution VP9 when the stream metadata is omitted/identity. Other
+// codecs and lower resolutions are left unchanged.
+std::optional<SbMediaColorMetadata> GetColorMetadataForMediaCodec(
+    SbMediaVideoCodec video_codec,
+    const Size& frame_size,
+    const SbMediaColorMetadata* color_metadata);
+
 struct DecodeTargetGeometry {
   SbDecodeTargetInfoContentRegion content_region;
   Size coded_size;
