@@ -59,7 +59,7 @@ public class AudioOutputManager {
       int tunnelModeAudioSessionId,
       boolean isWebAudio) {
     boolean forcePcm16ForFloat =
-        shouldUsePcm16ForFloatAudioTrack(sampleType, tunnelModeAudioSessionId);
+        shouldUsePcm16ForFloatAudioTrack(sampleType, tunnelModeAudioSessionId, isWebAudio);
     AudioTrackBridge audioTrackBridge =
         new AudioTrackBridge(
             sampleType,
@@ -163,8 +163,9 @@ public class AudioOutputManager {
   }
 
   private boolean shouldUsePcm16ForFloatAudioTrack(
-      int sampleType, int tunnelModeAudioSessionId) {
-    if (sampleType != AudioFormat.ENCODING_PCM_FLOAT
+      int sampleType, int tunnelModeAudioSessionId, boolean isWebAudio) {
+    if (isWebAudio
+        || sampleType != AudioFormat.ENCODING_PCM_FLOAT
         || tunnelModeAudioSessionId != TunnelModeAudioSessionId.NONE
         || !isMediaTekDevice()) {
       return false;
