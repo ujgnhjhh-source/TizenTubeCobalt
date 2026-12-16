@@ -16,6 +16,7 @@
 #define STARBOARD_ANDROID_SHARED_MEDIA_CODEC_VIDEO_DECODER_HELPERS_H_
 
 #include <array>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -28,6 +29,14 @@
 namespace starboard {
 
 class ExperimentalFeatures;
+
+// Runs the initial decoder lookup and, only when software was required,
+// retries with hardware. The HDR requirement is preserved across both calls.
+using VideoDecoderLookup =
+    std::function<std::string(bool require_software_codec, bool must_support_hdr)>;
+std::string FindVideoDecoderWithFallback(bool require_software_codec,
+                                         bool must_support_hdr,
+                                         const VideoDecoderLookup& lookup);
 
 bool IsSoftwareDecoderRequired(const ExperimentalFeatures& features,
                                const std::string& max_video_capabilities);
