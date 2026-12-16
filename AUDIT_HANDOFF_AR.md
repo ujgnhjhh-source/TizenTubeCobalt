@@ -1150,3 +1150,20 @@
 - لم يتم build أو تشغيل اختبارات على جهاز TCL.
 - سبب عدم تنفيذ patch فورًا: التطبيق يحمل userscript خارجيًا مثبتًا على npm 1.15.2، ولم يتم بعد إثبات تطابق المصدر المفحوص مع bytes تلك النسخة أو إعداد مسار بناء وتوقيع بديل آمن. تعديل Cobalt بطريقة تخمين أو monkey-patch قد يكسر التشغيل.
 - الخطوة التالية: التحقق من package tarball/نسخة npm 1.15.2 وبصمتها ومقارنة منطق الملف، ثم تجهيز إصلاح مستقل واختبارات قبل تحديث URL وSRI. بالتوازي نفحص player replacement وSPA lifecycle.
+
+
+## إصلاح fallback لمفكّك HDR — 2026-12-16
+
+### التغيير المنفذ
+- الملف: `starboard/android/shared/media_codec.cc`.
+- قبل التعديل، إذا فشل البحث عن decoder مع `must_support_hdr=true`، كان الكود يعيد البحث مرة أخرى مع `must_support_hdr=false` لمجرد وجود `color_metadata`. هذا يسمح نظريًا باختيار decoder SDR-only لفيديو PQ/HLG.
+- كذلك، عند fallback من software decoder إلى hardware decoder، كان الكود يمرر `must_support_hdr=false` دائمًا، فيسقط شرط HDR في المحاولة الثانية.
+- أزلت إعادة المحاولة الأولى لأنها كانت مكررة لنفس شروط SDR، وخطرة على HDR. وأبقيت fallback من software إلى hardware محافظًا على `must_support_hdr` الأصلي.
+- الآن لا يُسمح للبحث الاحتياطي بالتنازل عن شرط HDR عند PQ/ST 2084 أو HLG/ARIB B67.
+
+### التحقق والحدود
+- تمت مراجعة diff بعد الحفظ والتأكد أن التغيير محصور في شروط decoder fallback.
+- Commit: `057ca444b1c6155637097c396e5de7e9a2beab1d`.
+- لم يتم تشغيل GN/Ninja أو unit tests أو APK build؛ GitHub commit statuses لا تحتوي على checks لهذا الالتزام.
+- يلزم اختبار مصنع MediaCodec بمُحاكي/Mock MediaCapabilitiesCache يغطي: HDR + فشل hardware lookup، HDR + software-required fallback، وSDR + metadata غير افتراضية؛ للتأكد أن HDR لا يتحول إلى SDR وأن SDR لا يُمنع بلا داع.
+- لا نعتبر هذا اختبار جهاز. يبقى اختبار TCL Android 12 مطلوبًا.
