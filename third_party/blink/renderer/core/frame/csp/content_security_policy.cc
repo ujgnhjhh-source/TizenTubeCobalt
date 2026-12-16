@@ -903,16 +903,28 @@ bool ContentSecurityPolicy::AllowFromSource(
 
   CSPCheckResult result = CSPCheckResult::Allowed();
 
-  // Add an allow list array
-  const Vector<std::string> kAllowList = {
-      "cdn.jsdelivr.net",
-      "api.github.com",
-      "sponsor.ajay.app",
-      "dearrow-thumb.ajay.app",
-      "tizentube.app"
-  };
+  // TizenTube needs a small set of external hosts on YouTube TV. Keep
+  // these exceptions scoped to the HTTPS YouTube origin and only the
+  // directives that need them; a global bypass would weaken CSP on every site.
+  const SecurityOrigin* document_origin =
+      delegate_ ? delegate_->GetSecurityOrigin() : nullptr;
+  const bool is_youtube_origin =
+      document_origin && document_origin->Protocol() == "https" &&
+      (document_origin->Host() == "www.youtube.com" ||
+       document_origin->Host() == "youtube.com");
+  const std::string request_host = url.Host().Utf8();
+  const bool is_tizentube_connect_host =
+      request_host == "cdn.jsdelivr.net" || request_host == "api.github.com" ||
+      request_host == "sponsor.ajay.app" ||
+      request_host == "dearrow-thumb.ajay.app" ||
+      request_host == "tizentube.app";
+  const bool is_tizentube_script_host = request_host == "cdn.jsdelivr.net";
+  const bool is_dearrow_image_host = request_host == "dearrow-thumb.ajay.app";
 
-  if (kAllowList.Contains(url.Host().Utf8())) {
+  if (is_youtube_origin &&
+      ((type == CSPDirectiveName::ConnectSrc && is_tizentube_connect_host) ||
+       (type == CSPDirectiveName::ScriptSrcElem && is_tizentube_script_host) ||
+       (type == CSPDirectiveName::ImgSrc && is_dearrow_image_host))) {
     return true;
   }
 
