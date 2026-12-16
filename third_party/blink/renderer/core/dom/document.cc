@@ -463,6 +463,43 @@ bool DefaultFaviconAllowedByCSP(const Document* document, const IconURL& icon) {
       ContentSecurityPolicy::CheckHeaderType::kCheckAll);
 }
 
+constexpr char kTizenTubeUserscriptFallbackUrl[] =
+    "https://unpkg.com/@foxreis/tizentube@1.15.2/dist/userScript.js";
+
+class TizenTubeUserscriptFallbackListener final : public NativeEventListener {
+ public:
+  explicit TizenTubeUserscriptFallbackListener(HTMLScriptElement* script)
+      : script_(script) {}
+
+  void Invoke(ExecutionContext*, Event*) override {
+    if (!script_)
+      return;
+
+    if (fallback_attempted_) {
+      script_->removeEventListener(event_type_names::kError, this, false);
+      script_->GetDocument().AddConsoleMessage(
+          MakeGarbageCollected<ConsoleMessage>(
+              ConsoleMessage::Source::kJavaScript,
+              ConsoleMessage::Level::kError,
+              "TizenTube userscript failed to load from both verified CDNs."));
+      return;
+    }
+
+    fallback_attempted_ = true;
+    script_->setAttribute(html_names::kSrcAttr,
+                          AtomicString(kTizenTubeUserscriptFallbackUrl));
+  }
+
+  void Trace(Visitor* visitor) const override {
+    visitor->Trace(script_);
+    NativeEventListener::Trace(visitor);
+  }
+
+ private:
+  Member<HTMLScriptElement> script_;
+  bool fallback_attempted_ = false;
+};
+
 // The sampling rate for UKM.
 constexpr double kUkmSamplingRate = 0.001;
 
@@ -4039,17 +4076,13 @@ void Document::ImplicitClose() {
       script->setAttribute(html_names::kCrossoriginAttr,
                            AtomicString("anonymous"));
 
-      // If JSDelivr is unreachable, retry the same pinned package from UNPKG.
-      // Keep the identical SRI digest: neither CDN is trusted without a match.
-      constexpr char kTizenTubeUserscriptFallbackHandler[] =
-          "this.onerror=function(){this.onerror=null;"
-          "if(window.h5vcc&&h5vcc.tizentube){"
-          "h5vcc.tizentube.ShowAlertDialog('Error',"
-          "'Unable to load the verified TizenTube userscript from either CDN.');"
-          "}};"
-          "this.src='https://unpkg.com/@foxreis/tizentube@1.15.2/dist/userScript.js';";
-      script->setAttribute(html_names::kOnerrorAttr,
-                           AtomicString(kTizenTubeUserscriptFallbackHandler));
+      // Use a native listener instead of an inline onerror attribute, which
+      // may be blocked by YouTube's script-src-attr policy. The listener retries
+      // exactly once; the same SRI value protects both CDN responses.
+      script->addEventListener(
+          event_type_names::kError,
+          MakeGarbageCollected<TizenTubeUserscriptFallbackListener>(script),
+          false);
 
       script_container->appendChild(script);
     }
