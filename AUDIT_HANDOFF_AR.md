@@ -734,3 +734,12 @@
 - `CanUseNdkMediaCodec()` يرفض أصلًا أي `color_metadata` غير null لأن NDK path لا يدعم HDR حاليًا. fallback الافتراضي الذي يُنشأ داخل Java bridge فقط كان سيُتجاوز إذا فُعّل NDK path وبقي مؤشر metadata الأصلي null.
 - قبل اعتبار إصلاح #402 شاملًا، يجب حساب metadata الفعالة عند مستوى factory وتمريرها إلى مسار Java، مع إبقاء `must_support_hdr` مبنيًا على metadata الأصلية لا synthetic SDR، كي لا يُطلب HDR decoder بسبب fallback SDR. تمرير metadata الفعالة سيجعل NDK path يختار Java فقط لهذه الحالة بسبب قيد دعم HDR الحالي، دون تغيير سلوك بقية codecs.
 - لم يتم تعديل factory في هذه النقطة بعد.
+
+
+### إغلاق ثغرة تجاوز fallback عبر NDK — 2026-12-16
+- عُدّل `starboard/android/shared/media_codec.cc` ليحسب `effective_color_metadata` قبل اختيار مسار Java/NDK.
+- تبقى `must_support_hdr` مبنية على metadata الأصلية فقط، فلا يُطلب HDR decoder بسبب fallback SDR الاصطناعي.
+- يُمرر المؤشر الفعال إلى Java bridge، ويُمنع NDK path لهذه الحالة فقط لأن `CanUseNdkMediaCodec()` لا يقبل color metadata بعد (لا يدعم HDR حاليًا). بقية الحالات تحتفظ بسلوكها السابق.
+- أزيل تكرار حساب fallback من `media_codec_bridge.cc`؛ أصبح المصنع هو نقطة القرار الوحيدة، والـbridge يستقبل metadata النهائية.
+- Commits: `305d28ad3cc8e6d2886ac6f3e49da4d6817dcccc` (factory)، `4dcafd91abc9e3fd549b53d123d34c671dbaa339` (bridge simplification).
+- أُعيد جلب الملفات بعد التعديل وتأكدنا أن metadata الفعالة تصل إلى Java وأن شرط HDR يستخدم metadata الأصلية. لم يتم compile أو تشغيل الاختبارات بعد.
