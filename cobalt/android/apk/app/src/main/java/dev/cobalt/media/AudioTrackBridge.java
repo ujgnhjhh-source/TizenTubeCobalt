@@ -62,8 +62,8 @@ public class AudioTrackBridge {
   // Keep the Starboard sample type unchanged; this fallback only changes the
   // encoding used by the underlying AudioTrack.
   private final int mSampleType;
-  private final boolean mUsePcm16ForFloat;
-  private final int mAudioTrackEncoding;
+  private boolean mUsePcm16ForFloat;
+  private int mAudioTrackEncoding;
   private short[] mPcm16Buffer;
   // The following variables are used only when |tunnelModeEnabled| is true.
   private ByteBuffer mAvSyncHeader;
@@ -242,6 +242,41 @@ public class AudioTrackBridge {
         mAudioTrack = null;
       }
       audioTrackBufferSize /= 2;
+    }
+
+    if (!isAudioTrackValid() && mUsePcm16ForFloat) {
+      Log.w(TAG, "PCM16 compatibility AudioTrack failed; retrying with PCM_FLOAT.");
+      mUsePcm16ForFloat = false;
+      mAudioTrackEncoding = sampleType;
+      format =
+          new AudioFormat.Builder()
+              .setEncoding(mAudioTrackEncoding)
+              .setSampleRate(sampleRate)
+              .setChannelMask(channelConfig)
+              .build();
+      audioTrackBufferSize = preferredBufferSizeInBytes;
+      while (audioTrackBufferSize > 0) {
+        try {
+          mAudioTrack =
+              new AudioTrack(
+                  attributes,
+                  format,
+                  audioTrackBufferSize,
+                  AudioTrack.MODE_STREAM,
+                  mTunnelModeEnabled
+                      ? tunnelModeAudioSessionId
+                      : AudioManager.AUDIO_SESSION_ID_GENERATE);
+        } catch (Exception e) {
+          mAudioTrack = null;
+        }
+        if (mAudioTrack != null) {
+          if (mAudioTrack.getState() == AudioTrack.STATE_INITIALIZED) {
+            break;
+          }
+          mAudioTrack = null;
+        }
+        audioTrackBufferSize /= 2;
+      }
     }
 
     String sampleTypeString = "ENCODING_INVALID";
