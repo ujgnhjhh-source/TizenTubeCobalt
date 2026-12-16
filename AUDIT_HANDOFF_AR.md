@@ -510,3 +510,43 @@
 - إذا وصلنا إلى مصدر userscript المسؤول عن preview، نفحص منطق preview/selection/focus ونضيف guard محدودًا يمنع استبدال main player أثناء مشاهدة الفيديو، مع الحفاظ على معاينات العناصر نفسها إن كانت مطلوبة.
 - لا build أو tests أو اختبار تلفزيون في هذه المرحلة.
 
+
+
+## Security issue #423 — مراجعة وتحديث الحالة 2026-12-16
+
+### البنود التي كانت مصححة مسبقًا في رأس الفرع
+1. CSP exceptions:
+   - `third_party/blink/renderer/core/frame/csp/content_security_policy.cc` يقيّد الاستثناءات على HTTPS YouTube top-level origin (`youtube.com` و`www.youtube.com`).
+   - الاستثناءات محددة حسب directive: ConnectSrc للمضيفين الخمسة، ScriptSrcElem لـcdn.jsdelivr.net، ImgSrc لـdearrow-thumb.ajay.app.
+   - ملاحظة تدقيق متبقية: الاستثناء يطابق host دون اشتراط scheme/port للـrequest URL؛ ينبغي تقييده إلى HTTPS قبل اعتبار هذا البند محكمًا بالكامل.
+2. Userscript injection:
+   - `third_party/blink/renderer/core/dom/document.cc::ImplicitClose` يشترط HTMLDocument + outermost main frame + HTTPS + YouTube host قبل إدخال userscript.
+   - هذا يمنع حقن السكربت في صفحات HTML عشوائية أو frames فرعية.
+   - لا يزال تحميل userscript غير مثبت الإصدار/الـhash، وهو مرتبط بالبلاغ #374 وليس محل إصلاح هذه الجولة.
+
+### البنود التي تم تعديلها الآن
+3. DIAL:
+   - الملف: `cobalt/android/apk/app/src/main/java/dev/cobalt/dial/DIALServer.java`.
+   - التحقق من العميل المحلي باستخدام `isLoopbackAddress()`, `isSiteLocalAddress()`, `isLinkLocalAddress()` وIPv6 ULA موجود أصلًا؛ لا يوجد قبول لكل 172.x.
+   - تعديل جديد: GET من LAN يعيد حالة التطبيق فقط ولا يعيد `mLastAdditionalData`.
+   - تعديل جديد: بيانات التشغيل لا تُسلّم إلا لطلب localhost/loopback، وتُستهلك مرة واحدة عبر دوال synchronized.
+   - تعديل جديد: حذف `Access-Control-Allow-Origin: *` واستبداله بـ`https://www.youtube.com`، وإضافة `Vary: Origin` و`Cache-Control: no-store`.
+   - التزامات GitHub: `a0e9c8022bbe4697a7886b156be78284b009468a` و`81a8d57067676481834181021d43a303f2dbdeea`.
+   - تحقق مصدر بعد الحفظ أكد وجود loopback gate وconsume-once وCORS المقيد وعدم وجود wildcard. لم يتم تشغيل Android build أو JUnit/Robolectric tests بعد.
+
+### البنود التي ما زالت مفتوحة وعالية الأولوية
+4. `BaseStarboardBridge.installAppFromURL()`:
+   - يقبل أي URL ويستخدم `new URL(url).openStream()`، بلا HTTPS allowlist أو تحقق من GitHub release asset digest أو حد لحجم الملف.
+   - ينشئ ملف APK ثابت الاسم ويطلق Android installer عند نجاح التنزيل.
+   - مصدر التحديث الرسمي في userscript هو `https://api.github.com/repos/reisxd/TizenTubeCobalt/releases/latest`، والـuserscript يمرر `browser_download_url` فقط إلى H5vcc. يجب أن يظل هذا التدفق يعمل بعد الإصلاح.
+   - GitHub Releases الرسمية الحالية تعرض `digest=sha256:...` للأصول `cobalt-arm.apk` و`cobalt-arm64.apk`؛ يمكن استخدام بيانات release-by-tag للتحقق من digest بدل الثقة بعنوان يرسله renderer.
+   - fork المستخدم `ujgnhjhh-source/TizenTubeCobalt` لا يملك Releases منشورة حاليًا؛ لا تفترض أن أصول التحديث تأتي من fork المستخدم.
+5. Release APK:
+   - `cobalt/shell/android/shell_apk/AndroidManifest.xml.jinja2` يضع `android:debuggable="true"` و`profileable shell=true` دون شرط release.
+   - `cobalt/android/BUILD.gn` يوقّع `cobalt_apk` باستخدام `.android/debug.keystore` واسم `androiddebugkey` وكلمة مرور debug.
+   - يجب فصل debug عن release، وإجبار release على keystore خارجي مخصص لا يُرفع إلى Git. لا يوجد مفتاح توقيع release خاص بالمستخدم متاح في هذا العمل؛ لا تنشئ أو تخترع مفتاحًا ولا تضع أسرارًا في المستودع.
+
+### الخطوة التالية
+- إصلاح `InstallAppFromURL` ليقبل فقط أصول APK الرسمية من GitHub Releases عبر HTTPS، ويتحقق من tag/asset/digest SHA-256، ويحد حجم التنزيل والمهل والتحويلات، ثم يتحقق من package name قبل فتح المثبّت.
+- بعده جعل manifest release غير debuggable وغير profileable، وإضافة متطلبات keystore خارجي لإصدارات release.
+- بعدها إعادة تدقيق DIAL والتأكد من أن YouTube TV يجلب `additionalDataUrl` من localhost مع CORS المقيد.
