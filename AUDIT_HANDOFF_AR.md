@@ -344,3 +344,54 @@
 - الاسم MiTube الذي أمكن العثور عليه في نتائج البحث يشير إلى `thebear705/MiTube`، وهو Chrome extension لتحسين تجربة YouTube وإدارة الخلاصات/القوائم وليس مشغل Android TV. لا يوجد دليل أن هذا هو التطبيق الذي يقصده المستخدم؛ لا ننقل منه كود playback. إذا كان يقصد مشروعًا آخر باسم MiTube، نحتاج رابط المشروع الصحيح.
 - نتيجة FlowTube على الويب التي تحمل اسم FlowTube القديم هي مؤقت Pomodoro مع YouTube embed، وليست تطبيق Android player. لا تخلطها مع Flow-Tube/Flow.
 - قرار النقل: SmartTube (MIT) وCobalt (Chromium/Cobalt MediaCodec) مختلفان معماريًا؛ Flow/NewPipe/PipePipe (GPL) مختلفة معماريًا ورخصيًا. لا نسخ مباشر الآن. يمكن نقل فكرة أو خوارزمية صغيرة فقط بعد تحديد ملف المصدر والرخصة وكتابة adapter يناسب Cobalt.
+
+
+
+### مقارنة مباشرة مع Flow TV وMeeTube TV — 2026-12-16
+
+#### تصحيح تحديد المشاريع
+- المشروع الذي أمكن التحقق منه باسم **Flow TV** عبر `ilav.dev/flowtv` هو أداة مساعدة لـGoogle TV/Android TV تفتح تطبيق Flow الرسمي تلقائيًا وتستخدم صلاحيات Accessibility وADB للتحكم في القنوات. ليست مشغل YouTube ولا تحتوي مسار MediaCodec/YouTube playback يمكن نقله. رابط المصدر/المشروع: `https://ilav.dev/flowtv/`.
+- هذا مختلف عن `Flow-Tube/Flow`، وهو عميل YouTube/YouTube Music للأندرويد يعتمد Jetpack Compose وMedia3/ExoPlayer، ورخصته GPL-3.0. ليس هو Flow TV.
+- **MeeTube TV** الذي فُحص هو `yashoncode/meetube-tv`، تطبيق YouTube TV/Google TV مفتوح المصدر، يستخدم WebView للواجهة وMedia3/ExoPlayer لتشغيل الفيديو.
+
+#### ما تعلمناه من MeeTube TV
+1. `NativeVideo.java`:
+   - يشغل الفيديو على `SurfaceView` منفصل أسفل WebView، ويجعل منطقة الفيديو في WebView شفافة.
+   - يذكر المشروع صراحة أن إخراج فيديو 4K/60 عبر WebView/GPU يسبب تقطيعًا على كثير من أجهزة التلفزيون، ولذلك فصل طبقة الفيديو عن طبقة الواجهة.
+   - يبني ExoPlayer مع `setEnableDecoderFallback(true)`، ويجهز cache لمعلومات decoders لأنواع VP9/H.264/AV1 وAAC/Opus.
+   - يبقي decoder حياً بين الفيديوهات لتسريع تشغيل التالي، ويطلقه عند مغادرة الشاشة.
+   - يرسل تقارير عن اسم decoder، زمن تهيئته، أول frame، dropped frames، buffered position، وحركة الشبكة.
+2. `MainActivity.java`:
+   - يجمع MediaCodec decoders مرة واحدة ويصنف hardware/software.
+   - يختبر الحجم ومعدل الإطارات باستخدام `VideoCapabilities`، ويستفيد من `getSupportedPerformancePoints()` على Android Q+ عندما تتوفر.
+   - يقصر AV1 على hardware، ويستبعد software decoding فوق 1080 خط لتجنب تقطيع أجهزة TV box.
+   - يتحقق من HDR عبر profiles المطلوبة (VP9 Profile 2 وAV1 Main10 HDR10) مع قدرات الجهاز الفعلية.
+3. `Sent.java`:
+   - يمرر HDR metadata إلى Media3 باستخدام BT.2020 وLimited range وPQ/HLG بدل الاكتفاء باسم codec.
+4. `Picker.java`:
+   - يختار track محدداً مع الإبقاء على tracks التي يدعمها decoder فقط، ويتيح التبديل من دون إيقاف المشغل.
+   - عند اختيار صيغة غير موجودة ضمن قائمة الصيغ المدعومة، يعيد اختيار المسار؛ لا يترك الاختيار الوهمي صامتاً.
+5. `Loading.java`:
+   - يستخدم حدود buffer تجمع بين مدة القراءة وذاكرة التطبيق: حتى 30 ثانية أمام التشغيل، 6 ثوانٍ حد أدنى في سياسة الاستمرار، وبحد ذاكرة 64MB أو ثلث heap، مع buffer خلفي محدود.
+   - يبدأ التشغيل بعد 250ms ويعيد الاستئناف بعد 1s. هذه أرقام خاصة بتصميم MeeTube TV وليست إعدادات تنقل كما هي إلى Cobalt.
+6. `streams.ts`:
+   - يرتب الصيغ حسب الدقة وFPS، ثم HDR ثم أولوية VP9 قبل AV1 قبل H.264 في حالة تساوي الدقة ومعدل الإطارات.
+   - يستبعد HDR إذا فشل تشغيله خلال الجلسة ويترك SDR متاحًا.
+   - يسجل تجارب FPS وسقوط الإطارات، ويقلل إعادة تجربة معدلات سبق أن فشلت على نفس الجهاز.
+   - يرشح الصيغ بناءً على قدرة الجهاز على فك الترميز، بدلاً من الاعتماد على اسم codec فقط.
+
+#### المقارنة مع Cobalt الحالي (دليل من الكود، لا افتراض)
+- Cobalt لا يحتاج نسخ `SurfaceView` من MeeTube مباشرة: Chromium/Cobalt لديه بالفعل `AndroidVideoSurfaceChooserImpl` و`CodecImage` و`MediaCodecVideoDecoder`، ويدير الاختيار بين TextureOwner وAndroidOverlay/SurfaceView، مع انتقالات سطح العرض. هذا يعادل الفكرة المعمارية العامة، لكن تفاصيل متى يُختار overlay تختلف عن MeeTube.
+- Cobalt لديه بالفعل اختيار hardware decoder أولاً في `SelectMediaCodec`، ويحتفظ بsoftware decoder كمسار بديل في شروط محددة، ويعيد محاولة إنشاء codec فقط لحالات إعادة استخدام surface على Android R/S. لذلك لا نضيف `setEnableDecoderFallback(true)` كتعليمة من Media3؛ نراجع مسار fallback الأصلي في Chromium.
+- Java bridge المستخدم في Chromium تحت `media/base/android/java/src/org/chromium/media/MediaCodecUtil.java` يجمع codec profiles، بينما `GenerateSupportedConfigs` في `media_codec_video_decoder.cc` يعتمد profile وحدود coded size. لم يظهر في هذه المسارات المفحوصة استعمال `getSupportedPerformancePoints()` مثل MeeTube. هذه فجوة مرشحة للدراسة لتحسين تمييز 4K/60 أو FPS التي يستطيع decoder تشغيلها فعليًا، لكنها ليست بعد إصلاحًا مثبتًا، لأن بيانات OEM قد تكون ناقصة/غير دقيقة، ويجب عدم رفض صيغ صالحة اعتمادًا على performance points وحدها.
+- Cobalt يملك مسارات overlay/surface وHDR metadata بالفعل؛ لا ننقل طبقة تشغيل كاملة من Media3 إلى Chromium. نستفيد من مبادئ القياس، التحقق من الأداء الفعلي، والـfallback المتدرج، ثم نكيّفها في موضعها الأصلي.
+- Cobalt root LICENSE الذي تم فحصه يحمل نص Chromium BSD-style، بينما MeeTube TV وFlow-Tube/Flow يعلنان GPL-3.0. لذلك لا نسخ مباشر لملفات GPL في هذا المستودع قبل قرار ترخيص واعٍ؛ يمكن تنفيذ الفكرة مستقلاً أو الاستفادة من مكونات MIT/Apache المتوافقة مع حفظ الإشعارات.
+
+#### قرارات التنفيذ
+- لا تعديل SurfaceView/Overlay الآن؛ كود Cobalt لديه الآلية نفسها، ونحتاج إثبات أن مسار TCL يقع على texture/compositor عند حالة التقطيع.
+- المرشح التقني الأقوى من MeeTube TV هو فحص الأداء الفعلي للـdecoder حسب codec + resolution + FPS، مع مراقبة dropped frames والتجارب السابقة، وليس فرض VP9 أو AV1 دائماً.
+- المرشح التالي: تحسين تشخيص decoder init / first frame / dropped frames / buffering حتى نعرف هل التقطيع من decoder أم الشبكة أم compositor.
+- لا build ولا tests حسب طلب المستخدم. لا تغيير في الكود في هذه المرحلة؛ هذا checkpoint بحثي فقط.
+
+#### المطلوب لتحديد Flow TV بدقة
+- إذا كان المستخدم يقصد تطبيقًا آخر غير `ilav.dev/flowtv`، يرسل رابط GitHub أو صفحة التطبيق؛ لا يمكن نقل كود تشغيل من اسم غير محدد.
