@@ -441,3 +441,11 @@
 - لم يُجر اختبار runtime، لذلك نسجل النتيجة كاستنتاج مباشر من منطق throttle وليس اختبارًا على TCL.
 - لا نضيف استثناءً الآن: فتح صفحات chrome:// الداخلية في إصدار المستخدم يحتاج قرارًا أمنيًا وتصميمًا لواجهة تشخيص محلية محمية، وليس تجاوزًا عامًا لسياسة HTTPS.
 - أي حل لاحق يجب أن يكون ضيقًا ومقصودًا: لا يسمح بكل chrome://، ولا يضعف HTTPS أو CSP، ولا يعرض صفحة تشخيص للمستخدم دون حاجة واضحة.
+
+
+### تأكيد ربط WebUIConfigMap بمصنع WebUI — 2026-12-16
+- فحص `content/public/browser/webui_config_map.cc` حسم نقطة إضافية: مُنشئ `WebUIConfigMap` ينشئ `WebUIConfigMapWebUIControllerFactory` ويسجله تلقائيًا عبر `WebUIControllerFactory::RegisterFactory()`.
+- هذا المصنع يقرأ `WebUIConfigMap::GetConfig()` لكل URL، ويعيد نوع WebUI وينشئ controller من الـconfig المطابق.
+- لذلك تسجيل `MediaInternalsUIConfig` عبر `RegisterContentWebUIConfigs()` مرتبط فعلًا بمسار إنشاء WebUI، وليس مجرد إدخال في map غير مستخدم.
+- ما زال حاجز HTTPS في `CobaltSecureNavigationThrottle` هو العائق البرمجي الظاهر في Release أمام فتح `chrome://media-internals`; لا يوجد في هذا التدقيق دليل على أن الصفحة غير مسجلة أو أن مصنع WebUI غير موجود.
+- لا تغيير كود: هذه نتيجة تتبع معماري فقط، ويظل أي استثناء تنقل قرارًا أمنيًا مستقلًا.
