@@ -1193,3 +1193,30 @@
 - الحفظ تم على الفرع `fix/bug-audit-baseline` في commits متتابعة: `3012ede4c2ca276acadf7f4064c3b45c4c4942b4`, `150223ecca5ca86e6754f14ed857a48e287df7b0`, `f7e858eb2dbd52da180f5dd67229b0d8c021be6c`, `09fe737694579855fbc357f5270deb95b901ce5c`، ثم `fe5821437d091c38b09477163d17364f6292e699`.
 - لم يتم تشغيل clang-format أو GN/Ninja أو unit tests أو APK build، ولم يتم الاختبار على جهاز TCL. هذه اختبارات مضافة إلى المصدر وليست نتائج تنفيذ ناجحة.
 - الخطوة التالية: مراجعة diff النهائي، التحقق من target في BUILD.gn، ثم محاولة تشغيل اختبار `MediaCodecVideoDecoderHelpersTest` إن توفرت بيئة البناء.
+
+---
+
+## تحقق الاستكمال — 2026-12-16 (بعد commit 113c069)
+
+### حالة الملفات التي أُعيد جلبها من فرع العمل
+- تمت إعادة قراءة هذا الملف والملفات التالية من الفرع `fix/bug-audit-baseline`:
+  - `starboard/android/shared/media_codec_video_decoder_helpers.h`
+  - `starboard/android/shared/media_codec_video_decoder_helpers.cc`
+  - `starboard/android/shared/media_codec_video_decoder_helpers_test.cc`
+  - `starboard/android/shared/BUILD.gn`
+  - `starboard/android/shared/media_codec.cc`
+- تأكد وجود `FindVideoDecoderWithFallback` في header/implementation، واستدعاؤها من `DefaultMediaCodecFactory::CreateVideoMediaCodec`.
+- تأكد وجود أربع اختبارات fallback في ملف الاختبارات، ووجود الملف ضمن مصادر `starboard_platform_tests` واعتماد target على `:media_codec_video_decoder_helpers`.
+- الترويسات `<utility>` و`<vector>` موجودة في ملف الاختبارات. لم يظهر في المراجعة النصية تعارض واضح في ترتيب الـnamespaces أو استخدام الـcallback.
+
+### نتيجة فحص GitHub Actions
+- فُحصت ملفات `.github/workflows/lint_27.lts.yaml` و`.github/workflows/android_27.lts.yaml`.
+- Workflow الـlint يعمل عند Pull Request يستهدف الفرع `27.lts`، وليس عند push إلى `fix/bug-audit-baseline`.
+- Workflow بناء Android يعمل عند Pull Request يستهدف `27.lts` أو push إلى `27.lts`، ويمكن تشغيله يدويًا عبر `workflow_dispatch`.
+- فحصت حالات التشغيل المرتبطة بالـcommit `113c0691bfd7e5ee6822e474f1183668fba1a660` لحدث push، ولم تُرجع أي runs؛ كما لم تُرجع حالة commit أي status checks.
+- لا تتوفر ضمن أدوات GitHub المتاحة هنا عملية dispatch لتشغيل workflow يدويًا، ولم يتم إنشاء Pull Request أو تغيير الفرع المستهدف لمجرد تشغيل CI.
+
+### النتيجة والقيود
+- مراجعة المصدر وملفات البناء تمت، لكن لا يوجد دليل على نجاح compile أو unit tests.
+- لم يتم تشغيل clang-format أو GN/Ninja أو `starboard_platform_tests` أو APK build، ولم يتم الاختبار على TCL Google TV.
+- لا تغيّر سلوك MediaCodec اعتمادًا على هذه المراجعة وحدها. الخطوة التالية: ترتيب تشغيل CI على PR مناسب يستهدف `27.lts` أو توفير بيئة checkout/build فعلية؛ بعد ظهور نتيجة حقيقية، عالج أي فشل قبل الانتقال إلى إصلاح الجودة/المشغل.
