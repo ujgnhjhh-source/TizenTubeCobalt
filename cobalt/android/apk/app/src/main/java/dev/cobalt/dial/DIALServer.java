@@ -307,6 +307,10 @@ public class DIALServer {
     return rawAddress.length == 16 && (rawAddress[0] & 0xfe) == 0xfc;
   }
 
+  private synchronized void setLastAdditionalData(String data) {
+    mLastAdditionalData = data;
+  }
+
   /** Returns and clears launch data so it is delivered only once to the local app. */
   private synchronized String consumeLastAdditionalData() {
     String data = mLastAdditionalData;
@@ -554,7 +558,7 @@ public class DIALServer {
         // This is from YouTube itself - convert all params to XML format as additionalData
         Log.i(TAG, "Received YouTube launch request with yumi parameter");
         String additionalDataXml = buildAdditionalDataXml(request.params);
-        mLastAdditionalData = additionalDataXml; // Store for future GET requests
+        setLastAdditionalData(additionalDataXml);
         String state = getYouTubeAppState();
         String response = generateDeviceDescriptor(additionalDataXml, state);
         sendResponse(writer, 200, "OK", response);
