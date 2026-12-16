@@ -59,7 +59,12 @@ public class AudioTrackBridge {
   private long mMaxFramePositionSoFar = 0;
 
   private final boolean mTunnelModeEnabled;
+  // Keep the Starboard sample type unchanged; this fallback only changes the
+  // encoding used by the underlying AudioTrack.
   private final int mSampleType;
+  private final boolean mUsePcm16ForFloat;
+  private final int mAudioTrackEncoding;
+  private short[] mPcm16Buffer;
   // The following variables are used only when |tunnelModeEnabled| is true.
   private ByteBuffer mAvSyncHeader;
   private int mAvSyncPacketBytesRemaining;
@@ -120,10 +125,17 @@ public class AudioTrackBridge {
       int maxSamplesPerWrite,
       int preferredBufferSizeInBytes,
       int tunnelModeAudioSessionId,
-      boolean isWebAudio) {
+      boolean isWebAudio,
+      boolean forcePcm16ForFloat) {
     mSampleType = sampleType;
 
     mTunnelModeEnabled = tunnelModeAudioSessionId != TunnelModeAudioSessionId.NONE;
+    mUsePcm16ForFloat =
+        forcePcm16ForFloat
+            && sampleType == AudioFormat.ENCODING_PCM_FLOAT
+            && !mTunnelModeEnabled;
+    mAudioTrackEncoding =
+        mUsePcm16ForFloat ? AudioFormat.ENCODING_PCM_16BIT : sampleType;
     int channelConfig;
     switch (channelCount) {
       case 1:
@@ -185,12 +197,24 @@ public class AudioTrackBridge {
     }
     AudioFormat format =
         new AudioFormat.Builder()
-            .setEncoding(sampleType)
+            .setEncoding(mAudioTrackEncoding)
             .setSampleRate(sampleRate)
             .setChannelMask(channelConfig)
             .build();
 
     int audioTrackBufferSize = preferredBufferSizeInBytes;
+    if (mUsePcm16ForFloat) {
+      int pcm16BufferSize = preferredBufferSizeInBytes / 2;
+      int minPcm16BufferSize =
+          AudioTrack.getMinBufferSize(sampleRate, channelConfig, mAudioTrackEncoding);
+      if (minPcm16BufferSize > 0) {
+        pcm16BufferSize = Math.max(pcm16BufferSize, minPcm16BufferSize * 3);
+      }
+      int frameSizeInBytes = getBytesPerSample(mAudioTrackEncoding) * channelCount;
+      pcm16BufferSize = Math.max(pcm16BufferSize, frameSizeInBytes);
+      audioTrackBufferSize =
+          ((pcm16BufferSize + frameSizeInBytes - 1) / frameSizeInBytes) * frameSizeInBytes;
+    }
     // TODO: Investigate if this implementation could be refined.
     // It is not necessary to loop until 0 since there is new implementation based on
     // AudioTrack.getMinBufferSize(). Especially for tunnel mode, it would fail if audio HAL does
@@ -228,14 +252,14 @@ public class AudioTrackBridge {
       // In such cases, audioTrackBufferSize does not have to be
       // multiplied with bytes per sample and channel count below.
       audioTrackBufferSize = mAudioTrack.getBufferSizeInFrames();
-      switch (sampleType) {
+      switch (mAudioTrackEncoding) {
         case AudioFormat.ENCODING_PCM_16BIT:
           sampleTypeString = "ENCODING_PCM_16BIT";
-          audioTrackBufferSize *= getBytesPerSample(sampleType) * channelCount;
+          audioTrackBufferSize *= getBytesPerSample(mAudioTrackEncoding) * channelCount;
           break;
         case AudioFormat.ENCODING_PCM_FLOAT:
           sampleTypeString = "ENCODING_PCM_FLOAT";
-          audioTrackBufferSize *= getBytesPerSample(sampleType) * channelCount;
+          audioTrackBufferSize *= getBytesPerSample(mAudioTrackEncoding) * channelCount;
           break;
         case AudioFormat.ENCODING_AC3:
           sampleTypeString = "ENCODING_AC3";
@@ -249,6 +273,9 @@ public class AudioTrackBridge {
       }
 
       mPreAllocatedAudioData = createAudioDataArray(sampleType, maxSamplesPerWrite);
+      if (mUsePcm16ForFloat) {
+        mPcm16Buffer = new short[maxSamplesPerWrite];
+      }
     }
     Log.i(
         TAG,
@@ -257,7 +284,7 @@ public class AudioTrackBridge {
         sampleTypeString,
         audioTrackBufferSize,
         preferredBufferSizeInBytes,
-        AudioTrack.getMinBufferSize(sampleRate, channelConfig, sampleType));
+        AudioTrack.getMinBufferSize(sampleRate, channelConfig, mAudioTrackEncoding));
   }
 
   public boolean isAudioTrackValid() {
@@ -483,6 +510,24 @@ public class AudioTrackBridge {
     }
     if (mTunnelModeEnabled) {
       throw new RuntimeException("Float sample is not supported under tunnel mode.");
+    }
+    if (mUsePcm16ForFloat) {
+      if (sizeInFloats > mPcm16Buffer.length) {
+        Log.e(TAG, "Float audio write exceeds the preallocated PCM16 buffer.");
+        return AudioTrack.ERROR_BAD_VALUE;
+      }
+      for (int i = 0; i < sizeInFloats; i++) {
+        float sample = audioData[i];
+        if (sample >= 1.0f) {
+          mPcm16Buffer[i] = 32767;
+        } else if (sample <= -1.0f) {
+          mPcm16Buffer[i] = -32768;
+        } else {
+          mPcm16Buffer[i] = (short) (sample * 32767.0f);
+        }
+      }
+      return mAudioTrack.write(
+          mPcm16Buffer, 0, sizeInFloats, AudioTrack.WRITE_NON_BLOCKING);
     }
     return mAudioTrack.write(audioData, 0, sizeInFloats, AudioTrack.WRITE_NON_BLOCKING);
   }
