@@ -109,6 +109,43 @@ TEST(MediaCodecVideoDecoderHelpersTest, EqualAndIsIdentity) {
   EXPECT_FALSE(IsIdentity(non_empty_mastering));
 }
 
+TEST(MediaCodecVideoDecoderHelpersTest,
+     GetColorMetadataForMediaCodec_DefaultsHighResolutionVp9ToBt709Sdr) {
+  auto color_metadata = GetColorMetadataForMediaCodec(
+      kSbMediaVideoCodecVp9, Size{3840, 2160}, nullptr);
+
+  ASSERT_TRUE(color_metadata.has_value());
+  EXPECT_EQ(color_metadata->primaries, kSbMediaPrimaryIdBt709);
+  EXPECT_EQ(color_metadata->transfer, kSbMediaTransferIdBt709);
+  EXPECT_EQ(color_metadata->range, kSbMediaRangeIdLimited);
+}
+
+TEST(MediaCodecVideoDecoderHelpersTest,
+     GetColorMetadataForMediaCodec_DoesNotDefaultOtherCodecsOrLowResolution) {
+  EXPECT_FALSE(GetColorMetadataForMediaCodec(
+                   kSbMediaVideoCodecVp9, Size{1280, 720}, nullptr)
+                   .has_value());
+  EXPECT_FALSE(GetColorMetadataForMediaCodec(
+                   kSbMediaVideoCodecAv1, Size{3840, 2160}, nullptr)
+                   .has_value());
+}
+
+TEST(MediaCodecVideoDecoderHelpersTest,
+     GetColorMetadataForMediaCodec_PreservesExplicitMetadata) {
+  SbMediaColorMetadata input = {};
+  input.primaries = kSbMediaPrimaryIdBt2020;
+  input.transfer = kSbMediaTransferIdSmpteSt2084;
+  input.range = kSbMediaRangeIdFull;
+
+  auto color_metadata = GetColorMetadataForMediaCodec(
+      kSbMediaVideoCodecVp9, Size{3840, 2160}, &input);
+
+  ASSERT_TRUE(color_metadata.has_value());
+  EXPECT_EQ(color_metadata->primaries, input.primaries);
+  EXPECT_EQ(color_metadata->transfer, input.transfer);
+  EXPECT_EQ(color_metadata->range, input.range);
+}
+
 TEST(MediaCodecVideoDecoderHelpersTest, GetDecodeTargetGeometryFromMatrix) {
   // Identity 4x4 matrix
   std::array<float, 16> identity = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f,
