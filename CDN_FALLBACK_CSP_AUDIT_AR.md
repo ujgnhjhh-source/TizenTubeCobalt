@@ -35,3 +35,11 @@
 ## الحالة
 
 هذه الجولة اكتشفت عيبًا تصميميًا محتملًا قويًا في fallback الحالي، لكنها **ليست إصلاحًا**. لا تدّعِ أن fallback يعمل حتى تنفذ الخطوات والاختبارات أعلاه.
+
+
+## استكمال فحص آلية listener الأصلية
+
+- تأكد أن `HTMLScriptElement` يرث من `HTMLElement`، وبالتالي من `EventTarget`، وأن `EventTarget` يوفّر overload أصليًا لـ`addEventListener(const AtomicString&, EventListener*, bool)`.
+- يوجد في Blink أساس مخصص للمستمعات المكتوبة بـC++ عبر `NativeEventListener`، مع `Invoke(ExecutionContext*, Event*)` وGarbage Collection tracing.
+- هذا يثبت أن مسار native listener قابل للتصميم دون inline handler، لكنه لا يعني أن listener قد نُفّذ أو اختُبر. يجب أن يحتفظ listener بعنصر script بطريقة آمنة، ويتعامل مع المحاولة الأولى والثانية دون حلقة، ويعرض التنبيه بعد فشل الثانية فقط.
+- لم يتغير الكود في هذا الاستكمال. نقطة التقدم محفوظة؛ الخطوة التالية هي تنفيذ listener صغير واختبار CSP مع إضافة UNPKG إلى استثناء ScriptSrcElem المقيد.
