@@ -1060,3 +1060,13 @@
 - Issue #783 يظهر ضمن قائمة البلاغات الحديثة كـstuttering بعد عدة دقائق؛ يلزم فحص تفاصيله وملفات decoder/timestamps قبل أي تغيير buffers.
 - لم يتم تعديل الكود في هذه المتابعة. لا نعمم سبب هذه البلاغات على جهاز TCL، ولا نخفض سقف الجودة تلقائيًا إلى 1080p لمجرد وجود تقارير فوقها.
 - المصادر: https://github.com/reisxd/TizenTube/issues/785 ، https://github.com/reisxd/TizenTube/issues/789 ، https://github.com/reisxd/TizenTube/issues/783
+
+
+## تدقيق تفاعل قائمة الجودة مع Preferred Video Codec — 2026-12-16
+- تم التحقق أن الـuserscript الذي يحمّله Cobalt هو `@foxreis/tizentube@1.15.2` من مشروع `reisxd/TizenTube`؛ مستودع npm يربط الحزمة بهذا المصدر ويعرض النسخة 1.15.2. مصدر GitHub الحالي عند commit `f99945a84ff767bf14ad8c1146e8e3fd49a3d628` يطابق نسخة 1.15.2.
+- قائمة الجودة في `mods/ui/settings.js` تعرض Auto و2160p و1440p و1080p و720p و480p و360p و240p و144p، وتكتب `preferredVideoQuality`.
+- قائمة codec في نفس الملف تكتب `preferredVideoCodec`، و`mods/features/adblock.js` يقرأ المفتاح نفسه ويُصفّي `streamingData.adaptiveFormats` قبل أن تطبق ميزة الجودة `setPlaybackQualityRange()`.
+- `mods/config.js` يحتوي خطأ تسمية: `videoPreferredCodec: 'any'` بدل `preferredVideoCodec: 'any'`. هذا يترك default key الذي تقرؤه الميزة غير معرّف في التهيئة الأولى؛ لكنه لا يمنع اختيار المستخدم من العمل بعد أن تكتب واجهة الإعداد المفتاح الصحيح. لا نعتبر هذا وحده سبب 480p.
+- upstream issue #785 يوثق تفاعلًا مهمًا: عند اختيار Codec محدد، تُحذف صيغ الفيديو من codecs الأخرى في جميع الدقات إذا وجد أي format للـcodec المحدد؛ وبعدها إذا لم توجد الدقة التي اختارها المستخدم، ترجع ميزة الجودة إلى `highres` من الصيغ المتبقية، وقد ينتهي المستخدم إلى دقة أقل من التي طلبها. هذا يثبت أن codec filter قد يتغلب على الجودة المختارة.
+- القرار: لا نغيّر userscript remote ولا نعدّل الواجهة في Cobalt الآن؛ إصلاح هذا السلوك يتطلب تعديل userscript 1.15.2 نفسه أو تضمين نسخة patched موثقة، مع قرار صريح حول أولوية الجودة مقابل codec. لا يمكن إصلاحه بأمان داخل MediaCodec native لأن التصفية تحدث قبل وصول قائمة adaptive formats إلى المشغل.
+- يبقى مطلوبًا: إضافة اختبار محاكاة لثلاث حالات (Auto/Any، 2160p+AV1 مع 4K متاح فقط في VP9، و1080p+codec غير متاح على تلك الدقة) ثم اعتماد أولوية quality-first أو codec-first دون إخفاء الخيارات المتاحة.
