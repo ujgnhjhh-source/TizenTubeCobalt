@@ -4011,7 +4011,11 @@ void Document::ImplicitClose() {
   load_event_progress_ = kLoadEventInProgress;
 
   // TizenTube userscript injection.
-  if (IsA<HTMLDocument>(this)) {
+  // The userscript runs with the page's privileges, so only inject it into the
+  // top-level YouTube TV page, never into arbitrary HTML documents or frames.
+  if (IsA<HTMLDocument>(this) && GetFrame() &&
+      GetFrame()->IsOutermostMainFrame() && Url().ProtocolIs("https") &&
+      (Url().Host() == "www.youtube.com" || Url().Host() == "youtube.com")) {
     Element* script_container = head();
 
     if (!script_container) {
