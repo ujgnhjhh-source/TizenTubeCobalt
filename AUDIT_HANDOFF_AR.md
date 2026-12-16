@@ -871,3 +871,28 @@
 - لا build ولا اختبار على تلفزيون TCL.
 - لا نغيّر buffer أو preroll أو codec policy الآن؛ لا توجد قياسات تشغيل فعلية على جهاز المستخدم تبرر ذلك.
 - الخطوة التالية: فحص تنفيذ Cobalt داخل `MediaCodecUtil.java` لكيفية تعداد decoders وتطبيق allowlist ثم مطابقة ذلك مع `MediaCodecVideoDecoder` وواجهة capabilities؛ وبعدها توثيق فجوة قابلة للاختبار قبل تعديل صغير.
+
+
+## تدقيق تنفيذ MediaCodecUtil وربطه بـMediaCapabilitiesCache — 2026-12-16
+
+### ما ثبت من الكود الحالي
+- MediaCodecUtil.getAllCodecCapabilityInfos() يعدد كل decoders عبر MediaCodecList.ALL_CODECS، يستبعد encoders، ثم يرسل كل MIME types مع معلومات capabilities إلى C++ عبر JNI.
+- قبل التعداد، يطبق denylist على أسماء codecs. عند sIsVp9AllowListed == true يتم تجاوز denylist بالكامل، بما في ذلك فحص اسم decoder الذي ينتهي بلاحقة .secure بعد إزالة اللاحقة.
+- sIsVp9AllowListed مبني على تطابق Build.BRAND وBuild.MODEL مع قائمة الأجهزة. التعليق في المصدر يقول إن هذه allowlist ذات أولوية عالية لمحاولة VP9، لكن التنفيذ الحالي يجعل أثرها تجاوز denylist على أسماء decoders كلها، وليس VP9 فقط.
+- لا يعني ذلك وحده وجود خلل مؤكد: القائمة قد تكون مقصودة كاستثناء كامل للأجهزة المعروفة. لكنها نقطة تستحق مراجعة دقيقة لأن نطاق التنفيذ أوسع من وصف التعليق.
+- تصنيف software decoder يتم عبر Android API 29+ (isHardwareAccelerated وisSoftwareOnly) مع fallback لأسماء OMX.google.* وc2.google.* وc2.android.*.
+- C++ يستقبل capabilities ويرتبها حسب ترتيب Android framework (الأفضل أولًا)، ويخزنها في MediaCapabilitiesCache.
+- VideoCodecCapability::AreResolutionAndRateSupported() يستخدم Android areSizeAndRateSupported() عندما يكون الحجم وFPS معروفين، أو isSizeSupported() عندما يكون الحجم معروفًا فقط، وإلا يستخدم نطاقات العرض/الارتفاع/FPS.
+- FindVideoDecoder() يفلتر secure/tunnel/software/HDR ثم resolution/rate والـbitrate إذا تم تمريرها. في media_codec.cc المسار الذي تمت مراجعته يطلب decoder بالـMIME ومتطلبات secure/HDR/software/tunnel دون تمرير frame size/FPS إلى overload المفصل؛ لذلك لا يصح افتراض أن اختيار اسم decoder هناك قد اختبر قياس الفيديو الفعلي. يجب تتبع التحقق اللاحق عند تهيئة MediaCodec قبل اعتبارها فجوة.
+- AV1 HDR يتطلب API 29+ في Java helper، وHDR profile يتحقق من VP9 Profile 2/3 أو AV1 Main10 HDR10.
+
+### التقييم
+- Cobalt لديه بالفعل أساس قوي لفحص قدرات الجهاز الفعلية؛ ليس صحيحًا أنه يعتمد فقط على allowlist أو اسم الموديل.
+- مقارنة MeeTube TV أكدت فائدة فحص codec + dimensions + FPS + hardware/software، لكن Cobalt لديه أجزاء مكافئة بالفعل في MediaCapabilitiesCache.
+- النقطة الأكثر استحقاقًا لمراجعة إضافية هي اتساع تأثير sIsVp9AllowListed على denylist، ثم التحقق من مسار اختيار decoder وهل فشل resolution يتم التعامل معه بإعادة اختيار decoder أم يفشل التشغيل مباشرة.
+- لا نغير شرط allowlist الآن: لا يوجد سجل عطل مرتبط به، وأي تضييق قد يعيد حظر VP9 على جهاز مدرج عمدًا.
+
+### حفظ هذه الجولة
+- جرى فحص MediaCodecUtil.java وmedia_capabilities_cache.cc وmedia_capabilities_cache.h وmedia_codec.cc.
+- لم يتم تعديل كود Cobalt، ولم يتم build أو اختبار جهاز.
+- الخطوة التالية: تتبع InitializeCodec / FindVideoDecoder ونتيجة فشل إنشاء decoder، وتحديد هل يوجد fallback إلى decoder آخر عند عدم دعم resolution/profile. بعد ذلك فقط نقرر هل نحتاج اختبارًا أو patch صغيرًا.
