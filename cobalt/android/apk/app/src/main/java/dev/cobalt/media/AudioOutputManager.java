@@ -90,11 +90,12 @@ public class AudioOutputManager {
           private void handleConnectedDeviceChange(AudioDeviceInfo[] devices, boolean isAdded) {
             AudioDeviceInfo relevantDevice = null;
             for (AudioDeviceInfo info : devices) {
-              // TODO: Determine if AudioDeviceInfo.TYPE_HDMI_EARC should be checked in API 31.
               if (info.isSink()
                   && (info.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
                       || info.getType() == AudioDeviceInfo.TYPE_HDMI_ARC
-                      || info.getType() == AudioDeviceInfo.TYPE_HDMI)) {
+                      || info.getType() == AudioDeviceInfo.TYPE_HDMI
+                      || (Build.VERSION.SDK_INT >= 31
+                          && info.getType() == AudioDeviceInfo.TYPE_HDMI_EARC))) {
                 relevantDevice = info;
                 break;
               }
@@ -203,7 +204,7 @@ public class AudioOutputManager {
   private static boolean isHdmiOutputDevice(int deviceType) {
     return deviceType == AudioDeviceInfo.TYPE_HDMI
         || deviceType == AudioDeviceInfo.TYPE_HDMI_ARC
-        || (Build.VERSION.SDK_INT >= 33
+        || (Build.VERSION.SDK_INT >= 31
             && deviceType == AudioDeviceInfo.TYPE_HDMI_EARC);
   }
 
