@@ -58,6 +58,8 @@ public class AudioOutputManager {
       int preferredBufferSizeInBytes,
       int tunnelModeAudioSessionId,
       boolean isWebAudio) {
+    boolean forcePcm16ForFloat =
+        shouldUsePcm16ForFloatAudioTrack(sampleType, tunnelModeAudioSessionId);
     AudioTrackBridge audioTrackBridge =
         new AudioTrackBridge(
             sampleType,
@@ -66,7 +68,8 @@ public class AudioOutputManager {
             maxSamplesPerWrite,
             preferredBufferSizeInBytes,
             tunnelModeAudioSessionId,
-            isWebAudio);
+            isWebAudio,
+            forcePcm16ForFloat);
     if (!audioTrackBridge.isAudioTrackValid()) {
       Log.e(TAG, "AudioTrackBridge has invalid audio track");
       return null;
@@ -156,6 +159,52 @@ public class AudioOutputManager {
         null);
     mHasRegisteredAudioDeviceCallback = true;
     return audioTrackBridge;
+  }
+
+  private boolean shouldUsePcm16ForFloatAudioTrack(
+      int sampleType, int tunnelModeAudioSessionId) {
+    if (sampleType != AudioFormat.ENCODING_PCM_FLOAT
+        || tunnelModeAudioSessionId != TunnelModeAudioSessionId.NONE
+        || !isMediaTekDevice()) {
+      return false;
+    }
+
+    AudioManager audioManager =
+        (AudioManager) mContext.getSystemService(Context.AUDIO_SERVICE);
+    if (audioManager == null) {
+      return false;
+    }
+
+    for (AudioDeviceInfo device :
+        audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+      if (device.isSink() && isHdmiOutputDevice(device.getType())) {
+        Log.w(
+            TAG,
+            "Using PCM16 AudioTrack compatibility mode for MediaTek HDMI output: %s (%d).",
+            device.getProductName(),
+            device.getType());
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static boolean isMediaTekDevice() {
+    return startsWithMediaTek(Build.HARDWARE)
+        || startsWithMediaTek(Build.BOARD)
+        || (Build.MANUFACTURER != null
+            && Build.MANUFACTURER.toLowerCase(Locale.US).contains("mediatek"));
+  }
+
+  private static boolean startsWithMediaTek(String value) {
+    return value != null && value.toLowerCase(Locale.US).startsWith("mt");
+  }
+
+  private static boolean isHdmiOutputDevice(int deviceType) {
+    return deviceType == AudioDeviceInfo.TYPE_HDMI
+        || deviceType == AudioDeviceInfo.TYPE_HDMI_ARC
+        || (Build.VERSION.SDK_INT >= 33
+            && deviceType == AudioDeviceInfo.TYPE_HDMI_EARC);
   }
 
   @CalledByNative
