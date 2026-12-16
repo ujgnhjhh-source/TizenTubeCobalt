@@ -25,6 +25,8 @@
 #include <variant>
 
 #include "cobalt/browser/global_features.h"
+#include "content/public/browser/render_frame_host.h"
+#include "url/gurl.h"
 
 namespace h5vcc_tizentube {
 #if BUILDFLAG(IS_ANDROID)
@@ -45,7 +47,17 @@ H5vccTizentubeImpl::H5vccTizentubeImpl(
     : content::DocumentService<mojom::H5vccTizentube>(render_frame_host,
                                                        std::move(receiver)) {}
 
+bool H5vccTizentubeImpl::IsTrustedTizenTubeFrame() const {
+  const GURL& url = render_frame_host().GetLastCommittedURL();
+  return render_frame_host().IsInPrimaryMainFrame() && url.SchemeIs("https") &&
+         (url.host() == "www.youtube.com" || url.host() == "youtube.com");
+}
+
 void H5vccTizentubeImpl::InstallAppFromURL(const std::string& url, InstallAppFromURLCallback callback) {
+  if (!IsTrustedTizenTubeFrame()) {
+    std::move(callback).Run(false);
+    return;
+  }
   // Implementation for installing app from URL
   #if BUILDFLAG(IS_ANDROID)
     JNIEnv* env = AttachCurrentThread();
@@ -56,6 +68,10 @@ void H5vccTizentubeImpl::InstallAppFromURL(const std::string& url, InstallAppFro
 }
 
 void H5vccTizentubeImpl::GetVersion(GetVersionCallback callback) {
+  if (!IsTrustedTizenTubeFrame()) {
+    std::move(callback).Run(std::string());
+    return;
+  }
   // Implementation for getting version
   #if BUILDFLAG(IS_ANDROID)
     JNIEnv* env = AttachCurrentThread();
@@ -66,6 +82,10 @@ void H5vccTizentubeImpl::GetVersion(GetVersionCallback callback) {
 }
 
 void H5vccTizentubeImpl::GetArchitecture(GetArchitectureCallback callback) {
+  if (!IsTrustedTizenTubeFrame()) {
+    std::move(callback).Run(std::string());
+    return;
+  }
   // Implementation for getting architecture
   #if BUILDFLAG(IS_ANDROID)
     JNIEnv* env = AttachCurrentThread();
@@ -76,6 +96,10 @@ void H5vccTizentubeImpl::GetArchitecture(GetArchitectureCallback callback) {
 }
 
 void H5vccTizentubeImpl::GetBrandAndModel(GetBrandAndModelCallback callback) {
+  if (!IsTrustedTizenTubeFrame()) {
+    std::move(callback).Run(std::string());
+    return;
+  }
   // Implementation for getting brand and model
   #if BUILDFLAG(IS_ANDROID)
     JNIEnv* env = AttachCurrentThread();
@@ -86,6 +110,9 @@ void H5vccTizentubeImpl::GetBrandAndModel(GetBrandAndModelCallback callback) {
 }
 
 void H5vccTizentubeImpl::SetFrameRate(float frame_rate) {
+  if (!IsTrustedTizenTubeFrame()) {
+    return;
+  }
   #if BUILDFLAG(IS_ANDROID)
     JNIEnv* env = AttachCurrentThread();
     StarboardBridge::GetInstance()->SetFrameRate(env, frame_rate);
@@ -94,6 +121,9 @@ void H5vccTizentubeImpl::SetFrameRate(float frame_rate) {
 }
 
 void H5vccTizentubeImpl::SetUserAgent(const std::string& user_agent) {
+  if (!IsTrustedTizenTubeFrame()) {
+    return;
+  }
   cobalt::GlobalFeatures::GetInstance()->SetSettings(
       "user_agent_override", user_agent);
 }
