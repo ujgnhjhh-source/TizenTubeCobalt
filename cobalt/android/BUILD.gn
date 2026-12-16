@@ -22,6 +22,7 @@ jinja_template("cobalt_manifest") {
   variables = [
     "manifest_package=io.gh.reisxd.tizentube.cobalt",
     "build_type=$build_type",
+    "cobalt_is_release_build=$cobalt_is_release_build",
   ]
 }
 
@@ -370,9 +371,22 @@ android_apk("cobalt_apk") {
   include_size_info = is_official_build
   version_code = "203"
   version_name = "2.0.3"
-  keystore_path = "../../../../.android/debug.keystore"
-  keystore_name = "androiddebugkey"
-  keystore_password = "android"
+
+  if (cobalt_is_release_build) {
+    assert(cobalt_release_keystore_path != "",
+           "Set cobalt_release_keystore_path to a private release keystore.")
+    assert(cobalt_release_keystore_name != "",
+           "Set cobalt_release_keystore_name to the release key alias.")
+    assert(cobalt_release_keystore_password != "",
+           "Set cobalt_release_keystore_password in local GN args.")
+    keystore_path = cobalt_release_keystore_path
+    keystore_name = cobalt_release_keystore_name
+    keystore_password = cobalt_release_keystore_password
+  } else {
+    keystore_path = "../../../../.android/debug.keystore"
+    keystore_name = "androiddebugkey"
+    keystore_password = "android"
+  }
 }
 
 robolectric_binary("cobalt_coat_junit_tests") {
