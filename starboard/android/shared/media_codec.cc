@@ -116,16 +116,19 @@ DefaultMediaCodecFactory::CreateVideoMediaCodec(
   std::string decoder_name =
       MediaCapabilitiesCache::GetInstance()->FindVideoDecoder(
           mime, must_support_secure, must_support_hdr,
-          platform_options.require_software_codec, must_support_tunnel_mode);
+          platform_options.require_software_codec, must_support_tunnel_mode,
+          frame_size_hint, /*bitrate=*/0, fps);
   if (decoder_name.empty() && color_metadata) {
     decoder_name = MediaCapabilitiesCache::GetInstance()->FindVideoDecoder(
         mime, must_support_secure, /*must_support_hdr=*/false,
-        platform_options.require_software_codec, must_support_tunnel_mode);
+        platform_options.require_software_codec, must_support_tunnel_mode,
+        frame_size_hint, /*bitrate=*/0, fps);
   }
   if (decoder_name.empty() && platform_options.require_software_codec) {
     decoder_name = MediaCapabilitiesCache::GetInstance()->FindVideoDecoder(
         mime, must_support_secure, /*must_support_hdr=*/false,
-        /*require_software_codec=*/false, must_support_tunnel_mode);
+        /*require_software_codec=*/false, must_support_tunnel_mode,
+        frame_size_hint, /*bitrate=*/0, fps);
   }
 
   if (decoder_name.empty()) {
