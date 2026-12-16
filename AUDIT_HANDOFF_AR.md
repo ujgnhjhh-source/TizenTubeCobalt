@@ -131,3 +131,11 @@
 - https://www.reddit.com/r/TizenTube/comments/1x5nz5e/tizentube_cobalt_video_quality_issue/
 - https://www.reddit.com/r/TizenTube/comments/1ublzo5/if_in_doubt_reinstall/
 - https://tizentube.app/
+
+
+### تصحيح مهم بعد مقارنة الفرع مع main
+مقارنة `fix/bug-audit-baseline` مع `main` في مستودع المستخدم أظهرت أن الفرع متقدم بأربعة commits، ويتضمن بالفعل تعديلين في كود التطبيق سابقين لهذه الجلسة، وليس مجرد ملف التوثيق:
+- `cobalt/android/apk/app/src/main/java/dev/cobalt/coat/NetworkStatus.java`: يتحقق الآن من `NET_CAPABILITY_INTERNET` و`NET_CAPABILITY_VALIDATED` بدل اعتبار وجود Wi‑Fi/شبكة فقط دليلًا على الإنترنت، ويعيد فحص الشبكة الافتراضية عند تبدلها. هذا تحسين فعلي في اكتشاف الاتصال، لكنه لا يصلح DNS أو CDN أو buffering بذاته.
+- `cobalt/android/apk/app/src/main/java/dev/cobalt/dial/DIALServer.java`: يضيف فحص عنوان العميل المحلي ويرفض طلبات DIAL القادمة من خارج الشبكة المحلية. هذا تحسين أمني موجود بالفعل في فرع العمل.
+- هذه التعديلات كانت موجودة قبل commit التوثيق `332d196...`؛ لم أقم أنا بإعادة كتابتها في جلسة المتابعة. لم يتم تشغيل build أو اختبارات جهاز لها بعد.
+- لذلك حالة العمل الصحيحة: يوجد تعديلان برمجيان سابقان في الفرع، وتم توثيق تدقيق إضافي في هذه الجلسة، لكن لم تُنفذ بعد إصلاحات مانع الإعلانات/جودة الفيديو/التقطيع.
