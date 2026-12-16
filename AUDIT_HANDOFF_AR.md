@@ -727,3 +727,10 @@
 - هذه إضافة تدقيق موثقة فقط؛ لم يتغير كود التشغيل في هذه الخطوة.
 - لم يتم تشغيل build أو unit tests أو اختبار تلفزيون.
 - نحافظ على التصميم الأصلي، ولا نفرض codec أو HDR أو جودة أو إعدادات صوت على المستخدم.
+
+
+### تدقيق إضافي لمسار NDK MediaCodec — 2026-12-16
+- ظهر أثناء تتبع factory أن `DefaultMediaCodecFactory::CreateVideoMediaCodec` قد يستخدم `NdkMediaCodec` عندما تكون `Media.NdkVideo` مفعّلة، بينما إصلاح Java السابق وحده لا يصل إلى NDK path.
+- `CanUseNdkMediaCodec()` يرفض أصلًا أي `color_metadata` غير null لأن NDK path لا يدعم HDR حاليًا. fallback الافتراضي الذي يُنشأ داخل Java bridge فقط كان سيُتجاوز إذا فُعّل NDK path وبقي مؤشر metadata الأصلي null.
+- قبل اعتبار إصلاح #402 شاملًا، يجب حساب metadata الفعالة عند مستوى factory وتمريرها إلى مسار Java، مع إبقاء `must_support_hdr` مبنيًا على metadata الأصلية لا synthetic SDR، كي لا يُطلب HDR decoder بسبب fallback SDR. تمرير metadata الفعالة سيجعل NDK path يختار Java فقط لهذه الحالة بسبب قيد دعم HDR الحالي، دون تغيير سلوك بقية codecs.
+- لم يتم تعديل factory في هذه النقطة بعد.
