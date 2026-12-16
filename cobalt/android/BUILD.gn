@@ -16,6 +16,13 @@ java_cpp_template("cobalt_build_info_srcjar") {
   }
 }
 
+# Release/official APKs must not inherit the development shell's debug
+# manifest or public debug signing key.
+assert(build_type != "release" || cobalt_is_release_build,
+       "Set cobalt_is_release_build=true for release APKs.")
+assert(!is_official_build || cobalt_is_release_build,
+       "Official APKs must use the protected release configuration.")
+
 jinja_template("cobalt_manifest") {
   input = "//cobalt/shell/android/shell_apk/AndroidManifest.xml.jinja2"
   output = cobalt_manifest
