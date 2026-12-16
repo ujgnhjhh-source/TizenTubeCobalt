@@ -1070,3 +1070,10 @@
 - upstream issue #785 يوثق تفاعلًا مهمًا: عند اختيار Codec محدد، تُحذف صيغ الفيديو من codecs الأخرى في جميع الدقات إذا وجد أي format للـcodec المحدد؛ وبعدها إذا لم توجد الدقة التي اختارها المستخدم، ترجع ميزة الجودة إلى `highres` من الصيغ المتبقية، وقد ينتهي المستخدم إلى دقة أقل من التي طلبها. هذا يثبت أن codec filter قد يتغلب على الجودة المختارة.
 - القرار: لا نغيّر userscript remote ولا نعدّل الواجهة في Cobalt الآن؛ إصلاح هذا السلوك يتطلب تعديل userscript 1.15.2 نفسه أو تضمين نسخة patched موثقة، مع قرار صريح حول أولوية الجودة مقابل codec. لا يمكن إصلاحه بأمان داخل MediaCodec native لأن التصفية تحدث قبل وصول قائمة adaptive formats إلى المشغل.
 - يبقى مطلوبًا: إضافة اختبار محاكاة لثلاث حالات (Auto/Any، 2160p+AV1 مع 4K متاح فقط في VP9، و1080p+codec غير متاح على تلك الدقة) ثم اعتماد أولوية quality-first أو codec-first دون إخفاء الخيارات المتاحة.
+
+
+### تصحيح مسار Java MediaCodec والـdiagnostics — 2026-12-16
+- تدقيق `media/base/android/java/src/org/chromium/media/MediaCodecBridgeBuilder.java` كان فحصًا لمسار Chromium العام، وليس مسار التشغيل النشط الذي يستدعيه Starboard Cobalt في هذا التطبيق. المسار النشط هو `starboard/android/shared/media_codec_bridge.cc` إلى `cobalt/android/apk/app/src/main/java/dev/cobalt/media/MediaCodecBridge.java`.
+- لتجنب الالتباس، أضيفت diagnostics إلى المسار النشط فقط: كل فشل create/configure/start يرفق MIME واسم decoder وsizeHint وFPS وmaxSize وsecure/tunnel flags في رسالة الخطأ. لا تُسجل بيانات DRM أو مفاتيحها.
+- Commit: `67c54ba5c9ae361852fa9e305c1f886ddb10dc9a`.
+- لم يتغير سلوك اختيار codec أو عرض الفيديو بهذا التعديل؛ هو تحسين تشخيص فقط لمشاكل الشاشة السوداء/تهيئة decoder. لم يتم build أو اختبار على الجهاز بعد.
