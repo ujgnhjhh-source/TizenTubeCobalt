@@ -550,3 +550,30 @@
 - إصلاح `InstallAppFromURL` ليقبل فقط أصول APK الرسمية من GitHub Releases عبر HTTPS، ويتحقق من tag/asset/digest SHA-256، ويحد حجم التنزيل والمهل والتحويلات، ثم يتحقق من package name قبل فتح المثبّت.
 - بعده جعل manifest release غير debuggable وغير profileable، وإضافة متطلبات keystore خارجي لإصدارات release.
 - بعدها إعادة تدقيق DIAL والتأكد من أن YouTube TV يجلب `additionalDataUrl` من localhost مع CORS المقيد.
+
+
+## تنفيذ إصلاحات أمنية إضافية — 2026-12-16
+
+### InstallAppFromURL — تم تضييق التثبيت
+- الملف: `cobalt/android/apk/app/src/main/java/dev/cobalt/coat/BaseStarboardBridge.java`.
+- أزيل تنزيل `new URL(url).openStream()` غير المقيد.
+- يقبل الآن فقط HTTPS على `github.com/reisxd/TizenTubeCobalt/releases/download/<tag>/cobalt-arm.apk` أو `cobalt-arm64.apk`، ويرفض query/fragment/userinfo/port وأي مسار أو مضيف آخر.
+- يستعلم عن GitHub release-by-tag، ويتأكد من tag وكون الإصدار منشورًا وغير draft/prerelease، ثم يطابق اسم asset و`browser_download_url` و`digest=sha256:...` و`size`.
+- التنزيل يتبع عددًا محدودًا من التحويلات إلى مضيفي GitHub assets المسموحين عبر HTTPS فقط، مع connect/read timeouts وحد أقصى 256 MiB، ومطابقة الحجم وSHA-256 قبل التثبيت.
+- يتحقق من أن APK يحتوي package name نفسه للتطبيق المثبت قبل فتح Android package installer؛ ويظل Android Package Installer مسؤولًا عن فرض تطابق توقيع التحديث.
+- تم التحقق من Release الرسمي `v2.0.3` عبر GitHub API: asset arm بحجم 80,570,825 بايت وasset arm64 بحجم 153,048,724 بايت، وكلاهما يوفّر digest SHA-256. مسار userscript الحالي يرسل `browser_download_url` لهذين الأصلين، لذا بقي متوافقًا مع التحقق الجديد.
+- الالتزام: `b38cff3d5881588bee8125f60473c57670985a7d`.
+
+### Release APK — منع debuggable والتوقيع بمفتاح debug
+- `cobalt/shell/android/shell_apk/AndroidManifest.xml.jinja2` يضبط `android:debuggable=false` في release ويحذف `profileable shell=true`، مع إبقائهما في build التطوير.
+- `cobalt/android/BUILD.gn` يمرر علم release إلى قالب manifest، ويرفض release/official build إذا لم يُفعّل `cobalt_is_release_build`.
+- أضيفت GN args محلية `cobalt_release_keystore_path`, `cobalt_release_keystore_name`, `cobalt_release_keystore_password`. Release build يفشل مغلقًا إن لم تُضبط؛ debug keystore يبقى لمسارات التطوير فقط.
+- لا يوجد مفتاح release خاص بالمستخدم لدينا، ولم يتم إنشاء أو حفظ أي مفتاح. يجب ضبط هذه القيم محليًا من دون رفع keystore أو كلمة المرور إلى Git.
+- الالتزامات: `9219f894284b0f3c9b04426e352dcd33b65623fe`, `92e2616f6bdfb0824dfc8aa7bf448c0578f0a639`, `8666cbfe0d98800c0b7dc7603cfa6b655abc2c03`, `5c2de3e25a2e10a159feb390420add10902d1213`.
+
+### التحقق والحالة
+- أُعيد جلب الملفات من GitHub بعد الحفظ، وتم التأكد من أن التنزيل المفتوح اختفى، وأن فحوص URL/host/HTTPS/digest/size/package-name موجودة، وأن debug keystore موجود فقط في فرع التطوير.
+- لم يتم تشغيل GN gen أو Android build أو unit tests أو تثبيت APK على TCL. هذه تغييرات مصدر محفوظة وليست بعدُ build-verified.
+- لا تُنشر نسخة Release قبل توفير keystore الخاص، وإجراء build واختبار التحديث على جهاز.
+- الخطوة التالية: تدقيق/اختبار compile لهذه التغييرات، إضافة اختبارات للـURL parser/metadata/digest وDIAL one-shot CORS، ثم إكمال CSP scheme/port restriction وبلاغ userscript pinning #374.
+
