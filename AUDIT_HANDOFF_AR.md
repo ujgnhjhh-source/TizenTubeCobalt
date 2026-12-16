@@ -765,3 +765,12 @@
 - فحص ملفات واجهة التشغيل/التصفح والـ preview والـ thumbnails في fork مقابل upstream.
 - لا يتم تطبيق تعديل حتى يتحدد مسار التنفيذ والسبب من الكود. البلاغات تصف سلوكًا على أجهزة/نسخ مختلفة، فلا نعمم حلًا على TCL Android 12 قبل التحقق.
 - لم يتم تعديل كود التشغيل في هذه النقطة؛ هذا توثيق وتثبيت للمراجع فقط.
+
+
+### تدقيق تجمد الصورة مع استمرار الصوت — upstream #397 — 2026-12-16
+- البلاغ #397 يذكر أن الفيديو يتجمد أحيانًا بينما يستمر الصوت، والتعليقات تضيف أن التخطي للأمام ثم الرجوع قد يعيد الصورة أحيانًا، وأن الحالة ظهرت على Android TV/Chromecast HD. لا توجد logs أو خطوات إعادة إنتاج ثابتة أو تفاصيل codec/firmware.
+- تتبعنا مسار Starboard الفعلي: `MediaCodecDecoder::InputThreadFunc/OutputThreadFunc`, `OnMediaCodecOutputBufferAvailable`, `MediaCodecVideoDecoder::ProcessOutputBuffer`, و`OnMediaCodecError`.
+- الفيديو يستخدم polling/output thread بفاصل افتراضي 1ms في المسار العادي (8ms في output thread ثنائي الخيوط)، وتصل output buffers عبر callback؛ الأخطاء transient تُسجل كتحذير ولا تُحوّل تلقائيًا إلى fatal error، بينما الأخطاء غير transient تُبلّغ للـplayer.
+- يوجد backpressure experiment باسم `Media.FixNeedMoreInputBackpressure` مع default pending queue 128، وتعليق داخلي عن تجربة pending frames التي تجاوزت 2000؛ لا يوجد دليل أن هذا experiment مفعّل على fork أو أنه سبب #397.
+- القرار: لا نضيف watchdog يعيد تشغيل codec تلقائيًا الآن؛ من دون قياس input/output timestamps قد يعيد التشغيل أثناء buffering الشبكة أو أثناء seek/paused playback ويخلق تقطيعًا أسوأ. يلزم تشخيص device logs يربط input buffers, output buffers, rendered frames, MediaCodec errors وSurface callbacks.
+- هذا البند ما زال مفتوحًا؛ لا تغييرات تشغيلية في هذه الجولة.
