@@ -1241,3 +1241,30 @@
 ### الحفظ
 - Commit الكود: `3fd694fa461d584c2c984c4c952cde494016f460`.
 - Commit هذا التوثيق يسجل التغيير والقيود فورًا بعده.
+
+
+---
+
+## إصلاح محاولة CDN الاحتياطية وفق CSP ودورة حياة script — 2026-12-16 (نقطة استكمال)
+
+### التغييرات الجديدة
+- `document.cc`: أزيل معالج `onerror` المضمن الذي قد تمنعه `script-src-attr`، واستُبدل بـ`NativeEventListener`.
+- عند فشل JSDelivr، ينشئ المستمع عنصر script جديدًا للتحميل من UNPKG؛ لا يعيد استخدام العنصر الفاشل لأن `ScriptLoader::PrepareScript` يضع `already_started_` بعد التحضير الأول، وتغيير src وحده لا يبدأ تحميلًا ثانيًا.
+- العنصر الاحتياطي ينسخ SRI و`crossorigin=anonymous` نفسيهما. إذا فشل، تزال listener وتسجل رسالة خطأ في console دون retry loop.
+- `content_security_policy.cc`: أضيف `unpkg.com` إلى استثناء `ScriptSrcElem` المقيد بأصل YouTube HTTPS والمنفذ القياسي فقط. لم تتم إضافة استثناء إلى `script-src-attr` ولم تتم إضافة `unsafe-inline`.
+
+### Commits
+- `2a2f3c0053615cbfb1a3feb4f4306de9164b0bc8` — native listener.
+- `6c24653f4b2bf8673c05cb14599c84d16156f7c9` — scoped CSP allowlist for UNPKG.
+- `91834c9ebf30268a1847cced4c0c21a9918add9e` — fresh fallback script element.
+- `e6282f95d3d38d8ec60177f42c2763e3358f9be1` — توثيق التدقيق والإصلاح.
+
+### التحقق والقيود
+- تمت مراجعة diff لكل commit وإعادة جلب `document.cc` للتأكد أن inline `onerror` لم يعد مستخدمًا في هذا المسار.
+- تمت مراجعة `HTMLScriptElement::ParseAttribute` و`ScriptLoader::HandleSourceAttribute` و`PrepareScript`؛ وأُخذت حالة already-started في الحسبان بإنشاء عنصر جديد.
+- حالة GitHub Actions للـcommit البرمجي `91834c9`: لا توجد workflow runs أو commit status checks.
+- لم يتم تشغيل clang-format أو GN/Ninja أو unit tests أو APK build، ولم يتم الاختبار على TCL Android 12.
+- تفاصيل الاختبارات المطلوبة محفوظة في `CDN_FALLBACK_CSP_AUDIT_AR.md`.
+
+### الخطوة التالية
+- إضافة/تشغيل اختبارات CSP التي تغطي UNPKG scope، ثم build/compile واختبار fallback على الجهاز. بعد ذلك نعود إلى التحقق من tarball/SRI للنسخة 1.15.2 ومشكلة أولوية الجودة.
