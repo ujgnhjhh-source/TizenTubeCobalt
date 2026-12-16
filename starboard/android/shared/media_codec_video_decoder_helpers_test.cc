@@ -18,6 +18,8 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "starboard/shared/starboard/experimental_features.h"
 #include "starboard/shared/starboard/media/resolutions.h"
