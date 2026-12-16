@@ -610,3 +610,13 @@
 - استخدام keystore release خاص جديد سيجعل APK fork غير قابل للتثبيت كتحديث فوق APK الرسمي الحالي بسبب اختلاف التوقيع، رغم تطابق package id. لا نستخدم debug key للنشر كحل التفافي.
 - إذا أراد المستخدم إصدارًا خاصًا آمنًا، يلزم قبل النشر اتخاذ قرار: إما package id منفصل لتثبيت النسخة الخاصة بجانب الرسمية، أو توفير مفتاح التوقيع الصحيح الذي يطابق التثبيت الحالي إن كان متاحًا (لا يوجد لدينا حاليًا).
 - updater في userscript ما زال يجلب الإصدارات الرسمية من `reisxd/TizenTubeCobalt`. في fork موقّع بمفتاح مختلف قد يرفض Android تثبيت التحديث الرسمي. قبل نشر fork، إما تعطيل updater فيه أو تحويل مصدره إلى Releases الخاصة بالـfork بعد إنشاء release pipeline ومفتاح التوقيع المناسب. لا نوجّه updater إلى fork الحالي لأنه لا يحتوي Releases منشورة.
+
+
+### H5vcc privileged interface origin guard — 2026-12-16
+- الملفات: `cobalt/browser/h5vcc_tizentube/h5vcc_tizentube_impl.h/.cc`.
+- اكتُشف أن Mojo H5vccTizentube service مربوط على مستوى RenderFrameHost، وبالتالي يمكن أن يصل إلى إطارات صفحات غير YouTube ما لم يفرض التنفيذ تحققًا.
+- أضيف `IsTrustedTizenTubeFrame()`: يجب أن يكون الإطار هو Primary Main Frame، وأن يكون URL على HTTPS والمنفذ الفعلي 443، والمضيف بالضبط `www.youtube.com` أو `youtube.com`.
+- تم فرض هذا الشرط على كل عمليات H5vccTizentube: InstallAppFromURL وGetVersion وGetArchitecture وGetBrandAndModel وSetFrameRate وSetUserAgent. الطلبات غير الموثوقة تُرفض/تُعاد لها قيم فارغة ولا تصل إلى Java أو global settings.
+- الالتزامات: `9eb7eea4868102a320641e41a537ba1dd27f2dc5`, `8fd6c6762f1bf6ab3b1bce0e671a9cf66290b4d1`, `88b38cd903bd752ab68a17608fe2af11b2e41c3a`.
+- تم التحقق من وجود `IsInPrimaryMainFrame()` و`GetLastCommittedURL()` في RenderFrameHost header. لم يتم compile أو تشغيل Mojo/browser tests.
+
