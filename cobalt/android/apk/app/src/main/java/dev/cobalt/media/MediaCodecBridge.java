@@ -481,17 +481,30 @@ class MediaCodecBridge {
     MediaFormat mediaFormat =
         createVideoDecoderFormat(mime, widthHint, heightHint, videoCapabilities);
 
-    boolean shouldConfigureHdr =
-        colorInfo != null && MediaCodecUtil.isHdrCapableVideoDecoder(mime, codecCapabilities);
-    if (shouldConfigureHdr) {
-      Log.d(TAG, "Setting HDR info.");
-      mediaFormat.setInteger(MediaFormat.KEY_COLOR_TRANSFER, colorInfo.colorTransfer);
-      mediaFormat.setInteger(MediaFormat.KEY_COLOR_STANDARD, colorInfo.colorStandard);
-      // If color range is unspecified, don't set it.
-      if (colorInfo.colorRange != 0) {
-        mediaFormat.setInteger(MediaFormat.KEY_COLOR_RANGE, colorInfo.colorRange);
+    if (colorInfo != null) {
+      boolean isHdrTransfer =
+          colorInfo.colorTransfer == MediaFormat.COLOR_TRANSFER_ST2084
+              || colorInfo.colorTransfer == MediaFormat.COLOR_TRANSFER_HLG;
+      boolean shouldConfigureHdr =
+          isHdrTransfer && MediaCodecUtil.isHdrCapableVideoDecoder(mime, codecCapabilities);
+
+      // Color standard, transfer, and range describe SDR as well as HDR video.
+      // Do not gate SDR color metadata on the decoder advertising HDR support.
+      if (!isHdrTransfer || shouldConfigureHdr) {
+        Log.d(TAG, shouldConfigureHdr ? "Setting HDR info." : "Setting video color metadata.");
+        mediaFormat.setInteger(MediaFormat.KEY_COLOR_TRANSFER, colorInfo.colorTransfer);
+        mediaFormat.setInteger(MediaFormat.KEY_COLOR_STANDARD, colorInfo.colorStandard);
+        // If color range is unspecified, don't set it.
+        if (colorInfo.colorRange != 0) {
+          mediaFormat.setInteger(MediaFormat.KEY_COLOR_RANGE, colorInfo.colorRange);
+        }
       }
-      mediaFormat.setByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO, colorInfo.hdrStaticInfo);
+
+      // HDR static metadata is only meaningful for an HDR-capable decoder and
+      // an HDR transfer function. Never attach zero/default HDR metadata to SDR.
+      if (shouldConfigureHdr) {
+        mediaFormat.setByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO, colorInfo.hdrStaticInfo);
+      }
     }
 
     if (tunnelModeAudioSessionId != TunnelModeAudioSessionId.NONE) {
