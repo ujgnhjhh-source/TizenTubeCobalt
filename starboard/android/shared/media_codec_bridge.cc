@@ -19,6 +19,7 @@
 #include "base/android/jni_string.h"
 #include "starboard/android/shared/media_capabilities_cache.h"
 #include "starboard/android/shared/media_common.h"
+#include "starboard/android/shared/media_codec_video_decoder_helpers.h"
 #include "starboard/common/check_op.h"
 #include "starboard/common/media.h"
 #include "starboard/common/string.h"
@@ -171,37 +172,24 @@ MediaCodecBridge::CreateVideoMediaCodec(
     const MediaCodec::VideoPlatformOptions& platform_options) {
   JNIEnv* env = AttachCurrentThread();
 
-  // Some Android VP9 decoders misinterpret high-resolution SDR when the
-  // stream uses the default BT.709 limited-range color metadata and the
-  // platform omits that identity metadata from MediaFormat. Pass the default
-  // explicitly for high-resolution VP9 only; never infer SDR when the stream
-  // supplied non-default (possibly HDR) metadata.
-  SbMediaColorMetadata default_vp9_sdr_color_metadata = {};
-  const SbMediaColorMetadata* effective_color_metadata = color_metadata;
-  if (!effective_color_metadata && video_codec == kSbMediaVideoCodecVp9 &&
-      frame_size_hint.width >= 1920 && frame_size_hint.height >= 1080) {
-    default_vp9_sdr_color_metadata.primaries = kSbMediaPrimaryIdBt709;
-    default_vp9_sdr_color_metadata.transfer = kSbMediaTransferIdBt709;
-    default_vp9_sdr_color_metadata.range = kSbMediaRangeIdLimited;
-    effective_color_metadata = &default_vp9_sdr_color_metadata;
+  const auto effective_color_metadata = GetColorMetadataForMediaCodec(
+      video_codec, frame_size_hint, color_metadata);
+  if (!color_metadata && effective_color_metadata) {
     SB_LOG(INFO) << "Applying explicit BT.709 SDR color metadata to "
                     "high-resolution VP9.";
   }
 
   ScopedJavaLocalRef<jobject> j_color_info(nullptr);
   if (effective_color_metadata) {
-    jint color_standard =
-        SbMediaPrimaryIdToColorStandard(effective_color_metadata->primaries);
-    jint color_transfer =
-        SbMediaTransferIdToColorTransfer(effective_color_metadata->transfer);
-    jint color_range =
-        SbMediaRangeIdToColorRange(effective_color_metadata->range);
+    const auto& metadata = *effective_color_metadata;
+    jint color_standard = SbMediaPrimaryIdToColorStandard(metadata.primaries);
+    jint color_transfer = SbMediaTransferIdToColorTransfer(metadata.transfer);
+    jint color_range = SbMediaRangeIdToColorRange(metadata.range);
 
     if (color_standard != COLOR_VALUE_UNKNOWN &&
         color_transfer != COLOR_VALUE_UNKNOWN &&
         color_range != COLOR_VALUE_UNKNOWN) {
-      const auto& mastering_metadata =
-          effective_color_metadata->mastering_metadata;
+      const auto& mastering_metadata = metadata.mastering_metadata;
       j_color_info.Reset(Java_ColorInfo_Constructor(
           env, color_range, color_standard, color_transfer,
           mastering_metadata.primary_r_chromaticity_x,
@@ -213,8 +201,7 @@ MediaCodecBridge::CreateVideoMediaCodec(
           mastering_metadata.white_point_chromaticity_x,
           mastering_metadata.white_point_chromaticity_y,
           mastering_metadata.luminance_max, mastering_metadata.luminance_min,
-          effective_color_metadata->max_cll,
-          effective_color_metadata->max_fall));
+          metadata.max_cll, metadata.max_fall));
     }
   }
 
