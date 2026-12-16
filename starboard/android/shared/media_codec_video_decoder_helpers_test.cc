@@ -268,4 +268,67 @@ TEST(MediaCodecVideoDecoderHelpersTest, GetLowestResolution) {
 }
 
 }  // namespace
+
+TEST(MediaCodecVideoDecoderHelpersTest,
+     FindVideoDecoderWithFallback_PreservesHdrRequirement) {
+  std::vector<std::pair<bool, bool>> lookups;
+  auto decoder_name = FindVideoDecoderWithFallback(
+      /*require_software_codec=*/true, /*must_support_hdr=*/true,
+      [&](bool require_software_codec, bool must_support_hdr) {
+        lookups.emplace_back(require_software_codec, must_support_hdr);
+        return require_software_codec ? std::string()
+                                      : std::string("hardware-hdr-decoder");
+      });
+  ASSERT_EQ(lookups.size(), 2U);
+  EXPECT_EQ(lookups[0], std::make_pair(true, true));
+  EXPECT_EQ(lookups[1], std::make_pair(false, true));
+  EXPECT_EQ(decoder_name, "hardware-hdr-decoder");
+}
+
+TEST(MediaCodecVideoDecoderHelpersTest,
+     FindVideoDecoderWithFallback_DoesNotRetrySuccessfulSoftwareLookup) {
+  int lookup_count = 0;
+  auto decoder_name = FindVideoDecoderWithFallback(
+      /*require_software_codec=*/true, /*must_support_hdr=*/true,
+      [&](bool require_software_codec, bool must_support_hdr) {
+        ++lookup_count;
+        EXPECT_TRUE(require_software_codec);
+        EXPECT_TRUE(must_support_hdr);
+        return std::string("software-hdr-decoder");
+      });
+  EXPECT_EQ(lookup_count, 1);
+  EXPECT_EQ(decoder_name, "software-hdr-decoder");
+}
+
+TEST(MediaCodecVideoDecoderHelpersTest,
+     FindVideoDecoderWithFallback_PreservesSdrRequirement) {
+  std::vector<bool> hdr_requirements;
+  auto decoder_name = FindVideoDecoderWithFallback(
+      /*require_software_codec=*/true, /*must_support_hdr=*/false,
+      [&](bool require_software_codec, bool must_support_hdr) {
+        hdr_requirements.push_back(must_support_hdr);
+        return require_software_codec ? std::string()
+                                      : std::string("hardware-sdr-decoder");
+      });
+  ASSERT_EQ(hdr_requirements.size(), 2U);
+  EXPECT_FALSE(hdr_requirements[0]);
+  EXPECT_FALSE(hdr_requirements[1]);
+  EXPECT_EQ(decoder_name, "hardware-sdr-decoder");
+}
+
+TEST(MediaCodecVideoDecoderHelpersTest,
+     FindVideoDecoderWithFallback_DoesNotRetryHardwareLookup) {
+  int lookup_count = 0;
+  auto decoder_name = FindVideoDecoderWithFallback(
+      /*require_software_codec=*/false, /*must_support_hdr=*/true,
+      [&](bool require_software_codec, bool must_support_hdr) {
+        ++lookup_count;
+        EXPECT_FALSE(require_software_codec);
+        EXPECT_TRUE(must_support_hdr);
+        return std::string();
+      });
+  EXPECT_EQ(lookup_count, 1);
+  EXPECT_TRUE(decoder_name.empty());
+}
+
 }  // namespace starboard
