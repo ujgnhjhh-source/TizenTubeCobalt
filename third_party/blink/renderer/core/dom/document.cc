@@ -477,11 +477,18 @@ class TizenTubeUserscriptFallbackListener final : public NativeEventListener {
         script_container_(script_container),
         is_fallback_script_(is_fallback_script) {}
 
-  void Invoke(ExecutionContext*, Event*) override {
-    if (!script_)
+  void Invoke(ExecutionContext*, Event* event) override {
+    if (!script_ || !event)
       return;
 
+    if (event->type() == event_type_names::kLoad) {
+      script_->removeEventListener(event_type_names::kError, this, false);
+      script_->removeEventListener(event_type_names::kLoad, this, false);
+      return;
+    }
+
     script_->removeEventListener(event_type_names::kError, this, false);
+    script_->removeEventListener(event_type_names::kLoad, this, false);
     if (is_fallback_script_) {
       script_->GetDocument().AddConsoleMessage(
           MakeGarbageCollected<ConsoleMessage>(
@@ -502,12 +509,14 @@ class TizenTubeUserscriptFallbackListener final : public NativeEventListener {
         html_names::kIntegrityAttr, AtomicString(kTizenTubeUserscriptIntegrity));
     fallback_script->setAttribute(html_names::kCrossoriginAttr,
                                   AtomicString("anonymous"));
-    fallback_script->addEventListener(
-        event_type_names::kError,
+    auto* fallback_listener =
         MakeGarbageCollected<TizenTubeUserscriptFallbackListener>(
             fallback_script, script_container_.Get(),
-            /*is_fallback_script=*/true),
-        false);
+            /*is_fallback_script=*/true);
+    fallback_script->addEventListener(event_type_names::kError,
+                                      fallback_listener, false);
+    fallback_script->addEventListener(event_type_names::kLoad,
+                                      fallback_listener, false);
     script_container_->appendChild(fallback_script);
   }
 
@@ -4099,11 +4108,13 @@ void Document::ImplicitClose() {
       // Use a native listener instead of an inline onerror attribute, which
       // may be blocked by YouTube's script-src-attr policy. A fresh script
       // element is created for the fallback because the first is already-started.
-      script->addEventListener(
-          event_type_names::kError,
+      auto* fallback_listener =
           MakeGarbageCollected<TizenTubeUserscriptFallbackListener>(
-              script, script_container, /*is_fallback_script=*/false),
-          false);
+              script, script_container, /*is_fallback_script=*/false);
+      script->addEventListener(event_type_names::kError, fallback_listener,
+                               false);
+      script->addEventListener(event_type_names::kLoad, fallback_listener,
+                               false);
 
       script_container->appendChild(script);
     }
