@@ -483,3 +483,30 @@
 ### الحالة
 - لا تغيير في كود التشغيل؛ هذا تدقيق لسلسلة fallback الموجودة لتجنب إضافة حل مكرر أو ضار.
 - لا build أو tests أو اختبار TCL حتى اكتمال مرحلة التعديلات وفق طلب المستخدم.
+
+
+## تدقيق Surface/Overlay وبلاغ المعاينات #430 — 2026-12-16
+
+### Surface/Overlay في Cobalt
+- تمت مراجعة `media/gpu/android/android_video_surface_chooser_impl.cc`:
+  - يختار بين Overlay وTextureOwner وفق secure/fullscreen/compositor-promotable/PiP/relayout/rotation ووجود overlay factory.
+  - إذا فشل طلب overlay، يرجع إلى TextureOwner ويسجل وقت الفشل، ثم يمنع إعادة المحاولة لمدة 5 ثوانٍ.
+  - عند تغيّر factory، يلغي overlay القديم ويعيد اختيار المسار.
+  - لا يسمح بترقية overlay في حالة rotation غير صفرية، أو عند عدم قابلية compositor للترقية، أو في PiP، أو أثناء relayout قبل اكتماله، وفق السياسة الحالية.
+- تمت مراجعة `media/gpu/android/codec_surface_bundle.h/.cc`:
+  - يحتفظ SurfaceBundle بعمر Java Surface/Overlay طوال عمر MediaCodec لتجنب فقدان surface أثناء تشغيل codec.
+  - يحرر Java Surface أولًا قبل TextureOwner، ويحرر back buffers على sequence الصحيح.
+- لم يظهر في هذه الجولة خطأ واضح أو تعديل آمن في هذه الآليات. لا نغير سياسة overlay أو مدة 5 ثوانٍ دون سجل يثبت خللًا على TCL.
+
+### بلاغ upstream #430
+- تمت قراءة البلاغ المفتوح #430 في `reisxd/TizenTubeCobalt`: على TCL 43C725K / Android 11، معاينة عنصر بعيد أسفل قائمة الفيديوهات قد تستبدل الفيديو الرئيسي مع بقاء العنوان القديم.
+- لا توجد تعليقات على البلاغ وقت المراجعة.
+- العرض المبلغ عنه يتعلق بسلوك tiles/preview في واجهة YouTube TV (ومحتمل أن يكون مرتبطًا بالـuserscript الذي يعدّل الواجهة)، وليس دليلًا على خلل في MediaCodec أو SurfaceChooser.
+- طبقة `cobalt/browser/h5vcc_tizentube` هي جسر H5vcc/Native وليست تنفيذ DOM لصفوف YouTube TV؛ لا نغيّر Cobalt decoder لمعالجة عرض واجهة بعيد.
+- يبقى البلاغ قريبًا من عائلة TCL لكنه على Android 11، وليس إثباتًا لحدوثه على جهاز المستخدم Android 12. يلزم ربطه بمصدر userscript/DOM قبل إصلاحه.
+
+### القرار
+- لا إصلاح كود في Surface/Overlay أو #430 في هذه الجولة؛ لا يوجد سبب جذري مثبت على جهاز الهدف.
+- إذا وصلنا إلى مصدر userscript المسؤول عن preview، نفحص منطق preview/selection/focus ونضيف guard محدودًا يمنع استبدال main player أثناء مشاهدة الفيديو، مع الحفاظ على معاينات العناصر نفسها إن كانت مطلوبة.
+- لا build أو tests أو اختبار تلفزيون في هذه المرحلة.
+
