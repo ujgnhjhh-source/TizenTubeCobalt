@@ -114,21 +114,15 @@ DefaultMediaCodecFactory::CreateVideoMediaCodec(
                     "high-resolution VP9.";
   }
 
-  std::string decoder_name =
-      MediaCapabilitiesCache::GetInstance()->FindVideoDecoder(
-          mime, must_support_secure, must_support_hdr,
-          platform_options.require_software_codec, must_support_tunnel_mode,
-          frame_size_hint, /*bitrate=*/0, fps);
-  // A failed HDR lookup must not fall back to an SDR-only decoder. Likewise,
-  // falling back from software to hardware must preserve the stream's HDR
-  // requirement; otherwise PQ/HLG content can be sent to an incompatible
-  // decoder and produce a black or incorrectly colored picture.
-  if (decoder_name.empty() && platform_options.require_software_codec) {
-    decoder_name = MediaCapabilitiesCache::GetInstance()->FindVideoDecoder(
-        mime, must_support_secure, must_support_hdr,
-        /*require_software_codec=*/false, must_support_tunnel_mode,
-        frame_size_hint, /*bitrate=*/0, fps);
-  }
+  // Keep the stream's HDR requirement unchanged across software-to-hardware
+  // fallback. The helper makes this policy independently unit-testable.
+  std::string decoder_name = FindVideoDecoderWithFallback(
+      platform_options.require_software_codec, must_support_hdr,
+      [&](bool require_software_codec, bool require_hdr) {
+        return MediaCapabilitiesCache::GetInstance()->FindVideoDecoder(
+            mime, must_support_secure, require_hdr, require_software_codec,
+            must_support_tunnel_mode, frame_size_hint, /*bitrate=*/0, fps);
+      });
 
   if (decoder_name.empty()) {
     return Failure(
