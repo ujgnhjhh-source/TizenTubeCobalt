@@ -23,6 +23,7 @@
 #include "starboard/android/shared/media_capabilities_cache.h"
 #include "starboard/android/shared/media_codec_bridge.h"
 #include "starboard/android/shared/media_common.h"
+#include "starboard/android/shared/media_codec_video_decoder_helpers.h"
 #include "starboard/android/shared/ndk_media_codec.h"
 #include "starboard/common/check_op.h"
 #include "starboard/common/log.h"
@@ -98,6 +99,20 @@ DefaultMediaCodecFactory::CreateVideoMediaCodec(
   const bool must_support_tunnel_mode =
       platform_options.tunnel_mode_audio_session_id.has_value();
 
+  // Compute color metadata before choosing Java vs NDK MediaCodec. The NDK
+  // implementation currently rejects any non-null color metadata, so the
+  // targeted high-resolution VP9 SDR fallback must route through Java. Keep
+  // must_support_hdr based on the stream's original metadata, not this SDR
+  // fallback, so we do not require an HDR decoder for SDR content.
+  const auto effective_color_metadata = GetColorMetadataForMediaCodec(
+      video_codec, frame_size_hint, color_metadata);
+  const SbMediaColorMetadata* codec_color_metadata =
+      effective_color_metadata ? &*effective_color_metadata : nullptr;
+  if (!color_metadata && codec_color_metadata) {
+    SB_LOG(INFO) << "Using explicit BT.709 SDR color metadata for "
+                    "high-resolution VP9.";
+  }
+
   std::string decoder_name =
       MediaCapabilitiesCache::GetInstance()->FindVideoDecoder(
           mime, must_support_secure, must_support_hdr,
@@ -119,10 +134,10 @@ DefaultMediaCodecFactory::CreateVideoMediaCodec(
                      mime, ToString(!!j_media_crypto).data()));
   }
 
-  if (CanUseNdkMediaCodec(platform_options, j_media_crypto, color_metadata)) {
+  if (CanUseNdkMediaCodec(platform_options, j_media_crypto, codec_color_metadata)) {
     auto ndk_bridge = NdkMediaCodec::Create(
         video_codec, decoder_name, frame_size_hint, fps, max_frame_size,
-        handler, j_surface, j_media_crypto, color_metadata,
+        handler, j_surface, j_media_crypto, codec_color_metadata,
         platform_options.enable_frame_renderer_listener,
         platform_options.require_secured_decoder,
         platform_options.require_software_codec,
@@ -136,7 +151,7 @@ DefaultMediaCodecFactory::CreateVideoMediaCodec(
 
   auto jni_result = MediaCodecBridge::CreateVideoMediaCodec(
       video_codec, decoder_name, mime, frame_size_hint, fps, max_frame_size,
-      handler, j_surface, j_media_crypto, color_metadata, platform_options);
+      handler, j_surface, j_media_crypto, codec_color_metadata, platform_options);
   if (jni_result) {
     return std::move(jni_result.value());
   }
