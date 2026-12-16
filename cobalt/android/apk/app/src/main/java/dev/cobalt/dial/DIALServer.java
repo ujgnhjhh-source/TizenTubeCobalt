@@ -307,6 +307,13 @@ public class DIALServer {
     return rawAddress.length == 16 && (rawAddress[0] & 0xfe) == 0xfc;
   }
 
+  /** Returns and clears launch data so it is delivered only once to the local app. */
+  private synchronized String consumeLastAdditionalData() {
+    String data = mLastAdditionalData;
+    mLastAdditionalData = "";
+    return data;
+  }
+
   /**
    * Parses HTTP request line and body.
    */
@@ -523,8 +530,12 @@ public class DIALServer {
 
     private void handleGetRequest(BufferedWriter writer) throws IOException {
       String state = getYouTubeAppState();
-      // Return the last additionalData from a POST request, if any
-      String xml = generateDeviceDescriptor(mLastAdditionalData, state);
+      InetAddress clientAddress = mClientSocket.getInetAddress();
+      // Only the app's own localhost request may retrieve launch parameters.
+      // LAN DIAL clients can still poll the app state, but cannot read the payload.
+      String additionalData = clientAddress != null && clientAddress.isLoopbackAddress()
+          ? consumeLastAdditionalData() : "";
+      String xml = generateDeviceDescriptor(additionalData, state);
       sendResponse(writer, 200, "OK", xml);
       Log.d(TAG, "GET /apps/YouTube responded with device descriptor (state=" + state + ")");
     }
@@ -578,7 +589,11 @@ public class DIALServer {
       response.append("Content-Type: application/xml; charset=utf-8\r\n");
       response.append("APPLICATION-URL: http://").append(localIp).append(":").append(DIAL_PORT)
           .append("/apps/\r\n");
-      response.append("Access-Control-Allow-Origin: *\r\n");
+      // The YouTube TV page fetches its additionalData URL cross-origin.
+      // Do not expose the local DIAL response to arbitrary websites.
+      response.append("Access-Control-Allow-Origin: https://www.youtube.com\r\n");
+      response.append("Vary: Origin\r\n");
+      response.append("Cache-Control: no-store\r\n");
       response.append("Content-Length: ").append(responseBytes.length).append("\r\n");
       response.append("Connection: close\r\n");
       response.append("\r\n");
