@@ -213,7 +213,8 @@ MediaCodecBridge::CreateVideoMediaCodec(
           mastering_metadata.white_point_chromaticity_x,
           mastering_metadata.white_point_chromaticity_y,
           mastering_metadata.luminance_max, mastering_metadata.luminance_min,
-          effective_color_metadata->max_cll, effective_color_metadata->max_fall));
+          effective_color_metadata->max_cll,
+          effective_color_metadata->max_fall));
     }
   }
 
