@@ -23,6 +23,7 @@ import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
+import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URLDecoder;
@@ -290,18 +291,20 @@ public class DIALServer {
    * Checks if the request is from the local device.
    */
   private static boolean isLocalRequest(Socket clientSocket) {
-    String remoteAddress = clientSocket.getInetAddress().getHostAddress();
-    android.util.Log.v(TAG, "Checking if request is local - remoteAddress=" + remoteAddress);
-    // Check if the client is from localhost or loopback
-    if ("127.0.0.1".equals(remoteAddress) || "::1".equals(remoteAddress)) {
+    InetAddress address = clientSocket.getInetAddress();
+    if (address == null) {
+      return false;
+    }
+
+    // Accept loopback, RFC1918 IPv4, IPv4 link-local, and IPv6 link-local/ULA clients.
+    // InetAddress.isSiteLocalAddress() checks the actual private ranges, unlike a
+    // string prefix check that incorrectly treats all 172.x.x.x addresses as private.
+    if (address.isLoopbackAddress() || address.isSiteLocalAddress() || address.isLinkLocalAddress()) {
       return true;
     }
-    // Check for private IP address ranges
-    if (remoteAddress.startsWith("192.168.") || remoteAddress.startsWith("10.") ||
-        remoteAddress.startsWith("172.")) {
-      return true;
-    }
-    return false;
+
+    byte[] rawAddress = address.getAddress();
+    return rawAddress.length == 16 && (rawAddress[0] & 0xfe) == 0xfc;
   }
 
   /**
@@ -367,14 +370,24 @@ public class DIALServer {
         }
       }
 
-      // Read body if present
+      // Bound request bodies to avoid excessive memory use from LAN clients.
+      if (request.contentLength < 0 || request.contentLength > 65536) {
+        return null;
+      }
+
+      // Read the complete URL-encoded body. BufferedReader.read() is allowed to return
+      // fewer characters than requested, so a single read can silently truncate parameters.
       if (request.contentLength > 0) {
         char[] bodyChars = new char[request.contentLength];
-        int bytesRead = reader.read(bodyChars);
-        if (bytesRead > 0) {
-          String body = new String(bodyChars, 0, bytesRead);
-          request.parseFormData(body);
+        int totalRead = 0;
+        while (totalRead < bodyChars.length) {
+          int count = reader.read(bodyChars, totalRead, bodyChars.length - totalRead);
+          if (count == -1) {
+            return null;
+          }
+          totalRead += count;
         }
+        request.parseFormData(new String(bodyChars));
       }
 
       return request;
@@ -440,6 +453,8 @@ public class DIALServer {
     @Override
     public void run() {
       try {
+        // Do not let a client hold a connection and its handler thread indefinitely.
+        mClientSocket.setSoTimeout(5000);
         BufferedReader reader = new BufferedReader(
             new InputStreamReader(mClientSocket.getInputStream(), StandardCharsets.UTF_8));
         BufferedWriter writer = new BufferedWriter(
@@ -448,6 +463,13 @@ public class DIALServer {
         HttpRequest request = HttpRequest.parse(reader);
         if (request == null) {
           sendResponse(writer, 400, "Bad Request", "");
+          return;
+        }
+
+        // DIAL is a local-network protocol. Do not expose device state or launch data
+        // to arbitrary remote hosts, including the unauthenticated GET endpoints.
+        if (!isLocalRequest(mClientSocket)) {
+          sendResponse(writer, 403, "Forbidden", "");
           return;
         }
 
