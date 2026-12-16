@@ -95,7 +95,8 @@ DefaultMediaCodecFactory::CreateVideoMediaCodec(
   }
 
   const bool must_support_secure = platform_options.require_secured_decoder;
-  const bool must_support_hdr = color_metadata;
+  const bool must_support_hdr =
+      color_metadata && IsHdrTransfer(color_metadata->transfer);
   const bool must_support_tunnel_mode =
       platform_options.tunnel_mode_audio_session_id.has_value();
 
