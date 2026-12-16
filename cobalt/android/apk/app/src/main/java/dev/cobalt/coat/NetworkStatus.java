@@ -34,6 +34,7 @@ public class NetworkStatus {
   private ConnectivityManager mConnectivityManager;
   private final Handler mMainHandler = new Handler(Looper.getMainLooper());
   private boolean mCallbackAdded = false;
+  private boolean mLastReportedOnline;
 
   static class CobaltNetworkCallback extends ConnectivityManager.NetworkCallback {
     private final NetworkStatus mNetworkStatus;
@@ -45,16 +46,41 @@ public class NetworkStatus {
     }
 
     @Override
-    public void onLost(Network network) {
-      mNetworkStatus.sendStatusChange(false);
+    public void onAvailable(Network network) {
+      // onAvailable only means that a network exists. Android may still be validating it.
+      mNetworkStatus.updateCurrentNetworkStatus();
     }
 
     @Override
-    public void onAvailable(Network network) {
-      mNetworkStatus.sendStatusChange(true);
+    public void onCapabilitiesChanged(Network network, NetworkCapabilities capabilities) {
+      mNetworkStatus.sendStatusChange(hasInternetAccess(capabilities));
+    }
+
+    @Override
+    public void onLost(Network network) {
+      // A replacement default network may already be active. Re-check it instead of
+      // unconditionally reporting offline for the network that was lost.
+      mNetworkStatus.updateCurrentNetworkStatus();
     }
   }
-  ;
+
+  private static boolean hasInternetAccess(NetworkCapabilities capabilities) {
+    return capabilities != null
+        && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+  }
+
+  private void updateCurrentNetworkStatus() {
+    if (mConnectivityManager == null) {
+      sendStatusChange(false);
+      return;
+    }
+
+    Network activeNetwork = mConnectivityManager.getActiveNetwork();
+    NetworkCapabilities capabilities =
+        activeNetwork != null ? mConnectivityManager.getNetworkCapabilities(activeNetwork) : null;
+    sendStatusChange(hasInternetAccess(capabilities));
+  }
 
   public void sendStatusChange(final boolean online) {
     mMainHandler.post(
@@ -67,6 +93,11 @@ public class NetworkStatus {
   }
 
   private void sendStatusChangeInternal(boolean online) {
+    if (mLastReportedOnline == online) {
+      return;
+    }
+    mLastReportedOnline = online;
+
     // NetworkStatus receives Context and lacks a reference to CobaltActivity/getJavaSwitches(),
     // so it queries the global CommandLine singleton for the converted command-line switch.
     if (CommandLine.isInitialized()
@@ -80,14 +111,21 @@ public class NetworkStatus {
         (ConnectivityManager) appContext.getSystemService(Context.CONNECTIVITY_SERVICE);
     Log.i(TAG, "Opening NetworkStatus");
     mNetworkCallback = new CobaltNetworkCallback(this, mMainHandler);
-    mConnectivityManager.registerDefaultNetworkCallback(mNetworkCallback);
-    mCallbackAdded = true;
+    if (mConnectivityManager != null) {
+      mConnectivityManager.registerDefaultNetworkCallback(mNetworkCallback);
+      mCallbackAdded = true;
+      updateCurrentNetworkStatus();
+    } else {
+      Log.w(TAG, "Connectivity service is unavailable");
+      sendStatusChange(false);
+    }
   }
 
   public void beforeStartOrResume() {
     if (mConnectivityManager != null && !mCallbackAdded) {
       mConnectivityManager.registerDefaultNetworkCallback(mNetworkCallback);
       mCallbackAdded = true;
+      updateCurrentNetworkStatus();
     }
   }
 
@@ -99,21 +137,16 @@ public class NetworkStatus {
   }
 
   public boolean isConnected() {
-    if (mConnectivityManager != null) {
-      // Return the current network bandwidth when client pings the NetworkStatus service.
-      NetworkCapabilities cap =
-          mConnectivityManager.getNetworkCapabilities(mConnectivityManager.getActiveNetwork());
-      return cap != null
-          && (cap.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-              || cap.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
-              || cap.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
-              || cap.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH)
-              || cap.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-              || cap.hasTransport(NetworkCapabilities.TRANSPORT_WIFI_AWARE)
-              || cap.hasTransport(NetworkCapabilities.TRANSPORT_LOWPAN));
-    } else {
-      return true;
+    if (mConnectivityManager == null) {
+      return false;
     }
+
+    Network activeNetwork = mConnectivityManager.getActiveNetwork();
+    if (activeNetwork == null) {
+      return false;
+    }
+
+    return hasInternetAccess(mConnectivityManager.getNetworkCapabilities(activeNetwork));
   }
 
   // private native void nativeOnNetworkStatusChange(boolean online);
