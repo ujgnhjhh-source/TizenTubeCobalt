@@ -1179,3 +1179,17 @@
 - أعدت قراءة `starboard/android/shared/BUILD.gn` وتأكدت أن ملف helpers test ضمن مصدر الاختبارات؛ لكن هذا لا يعني أن الاختبار بُني أو شُغّل.
 - لم أنفذ أي تعديل كود في هذه الجولة، ولم أشغّل GN/Ninja أو unit tests أو APK build، ولم أختبر على TCL. لا توجد نتيجة نجاح build/device جديدة.
 - الخطوة التالية الآمنة: إضافة اختبار على مستوى factory باستخدام mock/fake لـ`MediaCapabilitiesCache` أو استخراج قرار اختيار decoder إلى helper قابل للاختبار، مع تغطية HDR + فشل hardware lookup، وHDR + software-required fallback، وSDR metadata غير افتراضية. لا نغيّر سلوك decoder قبل أن تكون هذه التغطية قابلة للبناء والتشغيل.
+
+
+### تنفيذ اختبار سياسة fallback لـMediaCodec — 2026-12-16
+- استخرجت سياسة البحث عن decoder إلى `FindVideoDecoderWithFallback` في `media_codec_video_decoder_helpers.{h,cc}`، وربطت `DefaultMediaCodecFactory::CreateVideoMediaCodec` بها بدل تكرار fallback inline.
+- الدالة تستدعي lookup الأول بالاختيار الأصلي، وإذا كان software مطلوبًا وفشل البحث فقط، تعيد المحاولة مع hardware مع تمرير `must_support_hdr` نفسه دون تغييره.
+- أضفت أربع حالات اختبار في `media_codec_video_decoder_helpers_test.cc`:
+  1. HDR: software lookup يفشل ثم hardware lookup ينجح، ويجب أن تكون قيمة HDR true في الاستدعاءين.
+  2. نجاح software lookup: لا تحدث إعادة محاولة.
+  3. SDR: تظل قيمة HDR false في الاستدعاءين.
+  4. hardware مطلوب من البداية: لا تحدث إعادة محاولة.
+- أضيفت ترويسات `<utility>` و`<vector>` صراحةً للاعتماديات المستخدمة في الاختبارات.
+- الحفظ تم على الفرع `fix/bug-audit-baseline` في commits متتابعة: `3012ede4c2ca276acadf7f4064c3b45c4c4942b4`, `150223ecca5ca86e6754f14ed857a48e287df7b0`, `f7e858eb2dbd52da180f5dd67229b0d8c021be6c`, `09fe737694579855fbc357f5270deb95b901ce5c`، ثم `fe5821437d091c38b09477163d17364f6292e699`.
+- لم يتم تشغيل clang-format أو GN/Ninja أو unit tests أو APK build، ولم يتم الاختبار على جهاز TCL. هذه اختبارات مضافة إلى المصدر وليست نتائج تنفيذ ناجحة.
+- الخطوة التالية: مراجعة diff النهائي، التحقق من target في BUILD.gn، ثم محاولة تشغيل اختبار `MediaCodecVideoDecoderHelpersTest` إن توفرت بيئة البناء.
