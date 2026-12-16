@@ -132,6 +132,11 @@ bool IsIdentity(const SbMediaColorMetadata& color_metadata) {
          Equal(color_metadata.mastering_metadata, kEmptyMasteringMetadata);
 }
 
+bool IsHdrTransfer(SbMediaTransferId transfer) {
+  return transfer == kSbMediaTransferIdSmpteSt2084 ||
+         transfer == kSbMediaTransferIdAribStdB67;
+}
+
 std::optional<SbMediaColorMetadata> GetColorMetadataForMediaCodec(
     SbMediaVideoCodec video_codec,
     const Size& frame_size,
