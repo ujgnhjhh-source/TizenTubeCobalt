@@ -743,3 +743,25 @@
 - أزيل تكرار حساب fallback من `media_codec_bridge.cc`؛ أصبح المصنع هو نقطة القرار الوحيدة، والـbridge يستقبل metadata النهائية.
 - Commits: `305d28ad3cc8e6d2886ac6f3e49da4d6817dcccc` (factory)، `4dcafd91abc9e3fd549b53d123d34c671dbaa339` (bridge simplification).
 - أُعيد جلب الملفات بعد التعديل وتأكدنا أن metadata الفعالة تصل إلى Java وأن شرط HDR يستخدم metadata الأصلية. لم يتم compile أو تشغيل الاختبارات بعد.
+
+
+## نقطة حفظ — تصحيح مصدر البلاغات واستكمال التتبع — 2026-12-16
+
+### التحقق من مصدر Issues
+- تأكد أن المستودع الشخصي `ujgnhjhh-source/TizenTubeCobalt` fork من `reisxd/TizenTubeCobalt`، وأن Issues معطلة في fork ولا يحتوي على نسخ من البلاغات.
+- أرقام البلاغات #397 و#430 و#396 و#416 و#422 تخص المستودع الأصلي `reisxd/TizenTubeCobalt`، وليس fork. تم جلب البلاغات مباشرة من المستودع الأصلي لتجنب نسبة خاطئة.
+- البلاغات المفتوحة التي تمت مراجعتها:
+  - #397 Videos freeze: الفيديو يتجمد أحيانًا بينما يستمر الصوت؛ الجهاز المبلغ عنه Chromecast with Google TV HD.
+  - #430 Tiles 11+ down below playing video start to preview then replaces the playing video: على TCL 43C725K / Android 11 / TTC 2.0.3، التمرير إلى صفوف 11+ يؤدي إلى تشغيل معاينة ثم استبدال الفيديو الأصلي مع بقاء عنوان الفيديو القديم.
+  - #396 Loading thumbnails issue: بعد الخروج من الفيديو، الصور المصغرة تتأخر قرابة دقيقة، والإعدادات لا تفتح فورًا؛ Chromecast with Google TV HD.
+  - #416 Cannot navigate player UI: تعذر التنقل في عناصر واجهة المشغل، مع إمكانية الإيقاف المؤقت فقط.
+  - #422 Speed control missing: اختفاء زر السرعة رغم تفعيله وظهور Super Thanks رغم تعطيله.
+
+### تصحيح مهم
+- الإشارات السابقة إلى هذه الأرقام على أنها issues داخل fork كانت غير دقيقة. المرجع الصحيح هو upstream `reisxd/TizenTubeCobalt`. لم ننشئ أو نعدل أي Issue في upstream.
+- fork يظل مساحة عملنا، والـ upstream مرجع للمقارنة والتعلم فقط.
+
+### الخطوة الفنية التالية
+- فحص ملفات واجهة التشغيل/التصفح والـ preview والـ thumbnails في fork مقابل upstream.
+- لا يتم تطبيق تعديل حتى يتحدد مسار التنفيذ والسبب من الكود. البلاغات تصف سلوكًا على أجهزة/نسخ مختلفة، فلا نعمم حلًا على TCL Android 12 قبل التحقق.
+- لم يتم تعديل كود التشغيل في هذه النقطة؛ هذا توثيق وتثبيت للمراجع فقط.
