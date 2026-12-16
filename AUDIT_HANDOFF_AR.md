@@ -587,3 +587,19 @@
 - الإصدار 1.15.2 مؤكد من `reisxd/TizenTube/package.json`. قيمة SHA-256 مأخوذة من تحليل البلاغ #374 للملف الحالي (hex: `7a092351e0e348507ef9c97da8833d5f6717de628517f5299053b3c2073f1d69`) وحُولت إلى صيغة SRI Base64.
 - التزام التعديل: `80193215849af045ef6408cd272f5395c16d35c6`.
 - لم يتمكن هذا التدقيق من تنزيل CDN مباشرةً للتحقق المستقل من البايتات؛ لذلك يجب تأكيد hash من مصدر مستقل قبل release. إذا تغيرت نسخة npm مستقبلًا، لا تحدث الرابط وحده: يجب تحديث الإصدار والـdigest معًا في APK.
+
+
+### CSP allowlist transport restriction — 2026-12-16
+- الملف: `third_party/blink/renderer/core/frame/csp/content_security_policy.cc`.
+- أضيف شرط أن طلب المورد المستثنى يستخدم HTTPS فقط، وألا يحدد منفذًا غير 443؛ بقيت استثناءات ConnectSrc/ScriptSrcElem/ImgSrc محددة كما هي.
+- هذا يغلق حالة host مطابق مع HTTP أو منفذ خدمة بديل.
+- الالتزام: `3077dd7dd5acb56de4c03fb4af2e1f6715b5c2c0`.
+- لم يتم build أو تشغيل CSP tests.
+
+### حالة security audit الحالية
+- CSP exceptions: مقيدة بأصل YouTube الأعلى وبـHTTPS/443 وبالتوجيهات/المضيفين المحددين.
+- userscript injection: top-level HTTPS YouTube فقط؛ الإصدار npm مثبت عند 1.15.2 مع SRI وCORS anonymous.
+- APK updater: URL رسمي فقط + release metadata + SHA-256 + size limit + redirect allowlist + package name check.
+- DIAL: بيانات الإطلاق للـloopback فقط وتُستهلك مرة واحدة؛ CORS مقيد لـwww.youtube.com، وno-store.
+- Release: debuggable/profileable معطلان عند release، ومفتاح release خارجي إلزامي؛ لا مفتاح خاص متوفر حتى الآن.
+- ما زال مطلوبًا: build/test للتحقق من التوافق، وتأكيد مستقل لبايتات userscript مقابل SRI قبل إصدار APK، وإعداد keystore خارجي، ومراجعة CI/reproducible builds. لا تنشر APK قبل إغلاق هذه النقاط.
