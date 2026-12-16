@@ -620,3 +620,19 @@
 - الالتزامات: `9eb7eea4868102a320641e41a537ba1dd27f2dc5`, `8fd6c6762f1bf6ab3b1bce0e671a9cf66290b4d1`, `88b38cd903bd752ab68a17608fe2af11b2e41c3a`.
 - تم التحقق من وجود `IsInPrimaryMainFrame()` و`GetLastCommittedURL()` في RenderFrameHost header. لم يتم compile أو تشغيل Mojo/browser tests.
 
+
+
+## بدء استكمال المرحلة الأولى — تدقيق الفيديو والجودة — 2026-12-16
+
+### نقطة الاستئناف المؤكدة
+- الفرع: `fix/bug-audit-baseline`.
+- رأس الفرع عند بدء هذه الجولة: `4ad227f4515ea77896f455ed0f4f51d3967fb3e0`.
+- أُعيد جلب ملفات المصدر مباشرة من GitHub على هذا الفرع قبل أي تعديل.
+- الملفات التي بدأ فحصها: `media/gpu/android/media_codec_video_decoder.cc`, `media/gpu/android/codec_allocator.cc`, `media/filters/decoder_stream.cc`, `media/filters/decoder_selector.cc`, `media/base/android/media_codec_util.cc`, `media/base/android/media_codec_bridge_impl.cc`, `media/filters/ffmpeg_audio_decoder.cc`, `media/base/media_switches.cc`.
+- ملاحظة مهمة: يوجد بالفعل تدقيق سابق في هذا الملف يشرح fallback بعد أول frame وSurface/Overlay؛ لا نكرر هذه المراجعة أو نضيف fallback مكررًا قبل فحص بقية المسار.
+
+### حالة التنفيذ عند نقطة الحفظ
+- هذه نقطة حفظ لاستئناف العمل وليست إصلاحًا وظيفيًا للفيديو.
+- لم يتغير أي ملف تشغيل في هذه الجولة حتى الآن.
+- لم يتم تشغيل GN، أو compile، أو unit/browser tests، أو APK، أو اختبار على تلفزيون TCL.
+- الخطوة التالية: فحص مسار اختيار codec ودعم VP9/AV1 والقدرات الفعلية/الدقة، وربط كل بلاغ upstream بالمسار البرمجي الصحيح قبل اقتراح تعديل.
