@@ -1077,3 +1077,10 @@
 - لتجنب الالتباس، أضيفت diagnostics إلى المسار النشط فقط: كل فشل create/configure/start يرفق MIME واسم decoder وsizeHint وFPS وmaxSize وsecure/tunnel flags في رسالة الخطأ. لا تُسجل بيانات DRM أو مفاتيحها.
 - Commit: `67c54ba5c9ae361852fa9e305c1f886ddb10dc9a`.
 - لم يتغير سلوك اختيار codec أو عرض الفيديو بهذا التعديل؛ هو تحسين تشخيص فقط لمشاكل الشاشة السوداء/تهيئة decoder. لم يتم build أو اختبار على الجهاز بعد.
+
+
+### تصحيح تصنيف SDR على أنه HDR في اختيار decoder — 2026-12-16
+- اكتشفنا في `starboard/android/shared/media_codec.cc` أن `must_support_hdr = color_metadata` يعتبر أي metadata غير افتراضية HDR، رغم أن `MediaCodecVideoDecoder::IsIdentity()` قد يضع pointer للـmetadata بسبب اختلاف primaries/range فقط أو transfer SDR.
+- هذا قد يستبعد decoders SDR-only عند تشغيل SDR ببيانات ألوان غير افتراضية (مثل BT.2020 SDR أو BT.601)، مع أن Java bridge نفسه يميّز HDR فقط عندما يكون transfer PQ/ST2084 أو HLG.
+- التحويل الحالي في `SbMediaTransferIdToColorTransfer()` يعرّف HDR transfers صراحةً: `kSbMediaTransferIdSmpteSt2084` و`kSbMediaTransferIdAribStdB67`. سنجعل `must_support_hdr` يعتمد على هذين transfer IDs فقط، مع اختبار للوضع SDR وPQ وHLG، بدل الاعتماد على وجود pointer.
+- لم يتم التعديل في هذه النقطة بعد.
