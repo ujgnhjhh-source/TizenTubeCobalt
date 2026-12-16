@@ -945,3 +945,12 @@
 - تم فحص issue #427: البلاغ يذكر Xiaomi TV MediaTek + Android 14/API34 + eARC وPCM_FLOAT، ويذكر نجاح PCM16 مع 0 underruns و0 retrograde timestamp corrections على جهاز المبلّغ. هذا ليس اختبارًا على TCL أو Android 12.
 - أُعيد جلب الملفات المعدلة من GitHub بعد commits؛ لم يتم compile أو Java tests أو تشغيل على TCL، لذلك لا نقول إن crackling انتهى على جهاز المستخدم.
 - يلزم اختبار لاحق مع HDMI eARC متصل، ومقارنة logcat: AudioTrack encoding، underrun count، timestamp corrections، والتأكد من عدم تدهور الصوت على المسارات الأخرى.
+
+
+### تدقيق HDR backlight وblack screen — upstream #425 / #428 — 2026-12-16
+- #425: بلاغ Vestel Android TV 11 يقول إن backlight/HDR picture profile يبقى على 100 بعد الخروج من HDR حتى بعد force-close. لا توجد تعليقات أو خطوات تشغيل/تسجيلات من الجهاز.
+- فُحص مسار HDR الحالي: `MediaCodecBridge.java` يضيف `KEY_COLOR_TRANSFER`, `KEY_COLOR_STANDARD`, `KEY_COLOR_RANGE`, و`KEY_HDR_STATIC_INFO` عند HDR metadata + HDR-capable decoder؛ و`release()` يطلق MediaCodec. لا يوجد في مسار Starboard الحالي تغيير صريح لـWindow color mode أو API يضبط backlight/profile.
+- فُحص انتقال metadata داخل `MediaCodecVideoDecoder`: توجد إعادة تهيئة للـcodec عند الانتقال بين metadata identity وغير identity. لذلك لا نضيف إعادة تعيين تخمينية لبيانات HDR أو نكتب BT.709 على stream HDR؛ هذا قد يفسد صورة HDR أو يسبب تبديلًا خاطئًا في الألوان.
+- #428: بلاغ black screen/واجهة تقفز على Yugos AM8 Pro Android 8K AOSP box، دون logs أو معلومات Surface/codec أو خطوات إعادة إنتاج ثابتة. هذا مختلف عن TCL Android 12 المستهدف.
+- فُحص `VideoSurfaceHolder`/ `video_window.cc` وcallbacks تدمير/تغيير Surface، وطبقة `VideoSurfaceTextureBridge`; لا يوجد حتى الآن root cause مثبت يبرر تغيير دورة حياة Surface.
+- القرار: يبقى HDR backlight وblack screen مفتوحين لحين الحصول على reproduction/logcat. لا نضع toggle UI أو bypass HDR غير موصول؛ وأي toggle حقيقي يحتاج فلترة HDR capabilities قبل اختيار YouTube stream، لا مجرد تغيير MediaFormat إلى SDR.
